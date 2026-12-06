@@ -207,7 +207,7 @@ def package(root=ROOT, tag=None):
     # Build the outer MLLP.zip with mllp.4dbase/ prefix
     prefix = "mllp.4dbase/"
     dest = root / "dist" / "MLLP.zip"
-    if any(p.is_symlink() for p in [dest, *dest.parents[:3]]):
+    if any(p.is_symlink() for p in [dest, *list(dest.parents)[:3]]):
         raise ValueError("dist path must not traverse symlinks")
     dest.parent.mkdir(parents=True, exist_ok=True)
 

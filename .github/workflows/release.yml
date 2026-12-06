@@ -155,34 +155,9 @@ jobs:
           TOOL4D=$(python scripts/fetch_tool4d.py)
           echo "TOOL4D=$TOOL4D" >> $GITHUB_ENV
 
-      # Compile the 4D component with tool4d
+      # Compile the 4D component via the tooling/compiler driver project
       - name: Compile 4D component
-        run: |
-          "$TOOL4D" --project host-4d/component/mllp/Project/mllp.4DProject \
-            --compile-all --output-path host-4d/component/mllp/Project/DerivedData
-          # Record compile status
-          python - <<'EOF'
-          import json, hashlib, pathlib, sys
-          root = pathlib.Path(".")
-          comp = root / "host-4d/component/mllp"
-          compiled = comp / "Project/DerivedData/CompiledCode"
-          if not compiled.is_dir():
-            print("CompiledCode directory not found", file=sys.stderr)
-            sys.exit(1)
-          def sha256(p):
-            return hashlib.sha256(p.read_bytes()).hexdigest()
-          input_hash = sha256(comp / "Project/mllp.4DProject")
-          output_hash = sha256(compiled / "classes.json") if (compiled/"classes.json").exists() else "unknown"
-          status = {
-            "success": True,
-            "targets": ["x86_64_generic", "arm64_macOS_lib"],
-            "project": "host-4d/component/mllp/Project/mllp.4DProject",
-            "input_sha256": input_hash,
-            "output_sha256": output_hash,
-          }
-          pathlib.Path("build/compile-status.json").write_text(json.dumps(status, indent=2))
-          print("compile-status.json written")
-          EOF
+        run: python scripts/compile_component.py --tool4d "$TOOL4D"
 
       # Package the unsigned MLLP.zip
       - name: Package unsigned MLLP.zip
