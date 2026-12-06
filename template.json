@@ -5,7 +5,7 @@
   "cli": "mllp",
   "language": "go",
   "feature": "MLLP client and server for 4D — HL7 v2 over TCP/TLS with NDJSON host protocol",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "initialized": true,
   "feature_class": "MLLP"
 }
