@@ -471,6 +471,11 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
             raise SigningError(redact(
                 "; ".join(([str(failure)] if failure else []) + cleanup_errors), secrets))
 
+        # The unsigned ZIP must still be intact before it is replaced; this
+        # must run before the atomic write below overwrites it.
+        if sha256(unsigned) != unsigned_hash:
+            raise SigningError("unsigned MLLP.zip changed during signing")
+
         # Atomically write outputs from the still-open workspace
         pending = []
         try:
@@ -488,9 +493,6 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
         finally:
             for tmp, _ in pending:
                 tmp.unlink(missing_ok=True)
-
-    if sha256(unsigned) != unsigned_hash:
-        raise SigningError("unsigned MLLP.zip changed during signing")
 
     print("Apple notarization Accepted: dist/MLLP.zip, dist/MLLP.dmg, dist/MLLP-signing.json")
     return proof
