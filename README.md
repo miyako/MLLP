@@ -23,13 +23,13 @@ Six independent layers, each with one responsibility:
 
 | Layer | Package | Concern |
 |-------|---------|---------|
-| 1 | `internal/framing` | VT/FS/CR byte framing, streaming state machine |
-| 2 | `internal/transport` | TCP/TLS listener and outbound connector |
-| 3 | `internal/hl7/er7` | HL7 v2 ER7 parser, lossless |
-| 4 | `internal/codec/canonical` | Canonical JSON representation |
-| 4 | `internal/ack` | ACK generation and correlation |
-| 5 | `internal/host/protocol` | NDJSON host protocol, versioned |
-| 6 | `host-4d/` | 4D SystemWorker component (M6) |
+| 1 | `cli/internal/framing` | VT/FS/CR byte framing, streaming state machine |
+| 2 | `cli/internal/transport` | TCP/TLS listener and outbound connector |
+| 3 | `cli/internal/hl7/er7` | HL7 v2 ER7 parser, lossless |
+| 4 | `cli/internal/codec/canonical` | Canonical JSON representation |
+| 4 | `cli/internal/ack` | ACK generation and correlation |
+| 5 | `cli/internal/host/protocol` | NDJSON host protocol, versioned |
+| 6 | `component/MLLP` | 4D component wrapping the CLI (cs.MLLP.MLLPServer / cs.MLLP.MLLPClient) |
 
 ## Installation
 
@@ -38,7 +38,7 @@ Download a signed release binary (macOS universal or Windows x64) from the Relea
 To build from source:
 
 ```sh
-go build -o mllp ./cmd/mllp
+go build -o mllp ./cli
 ```
 
 Requires Go 1.23+. No CGO.

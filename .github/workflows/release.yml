@@ -1,222 +1,212 @@
-name: Release
-
+name: Release compiled component
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version_tag:
+        description: Existing matching version tag; never creates or moves a tag
+        required: true
+        type: string
+      signed:
+        description: Require Developer ID signing and Apple notarization (version policy may also require it)
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: release-${{ inputs.version_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  # ── 1. Preflight ──────────────────────────────────────────────────────────
-  # Validates main ancestry, version > all existing tags, no duplicate tag.
-  preflight:
+  gate:
     runs-on: ubuntu-24.04
     outputs:
-      source_sha:  ${{ steps.preflight.outputs.source_sha }}
-      release_tag: ${{ steps.preflight.outputs.release_tag }}
-      apple_signing: ${{ steps.signing_policy.outputs.apple_signing }}
+      apple_signing: ${{ steps.profile.outputs.apple_signing }}
+      source_sha: ${{ steps.release_ref.outputs.sha }}
+      release_tag: ${{ steps.release_ref.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
           fetch-depth: 0
-
-      - name: Require dispatch from main
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "Release must be dispatched from main." >&2
-          exit 1
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Validate version and ancestry
-        id: preflight
+      - name: Resolve the existing version tag to an immutable commit
+        id: release_ref
         env:
-          GITHUB_EVENT_NAME: workflow_dispatch
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_SHA: ${{ github.sha }}
-        run: python scripts/bump_release.py preflight
+          VERSION_TAG: ${{ inputs.version_tag }}
+        run: >-
+          python scripts/release_ref.py resolve
+          --event "$GITHUB_EVENT_NAME" --ref-type "$GITHUB_REF_TYPE"
+          --ref-name "$GITHUB_REF_NAME" --version-tag "$VERSION_TAG"
+          --event-sha "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release_ref.outputs.sha }}
+      - name: Require initialized matching repository, version tag and explicit 4D opt-in
+        env:
+          FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
+          RELEASE_TAG: ${{ steps.release_ref.outputs.tag }}
+        run: python scripts/ci_config.py validate --release --tag "$RELEASE_TAG"
+      - name: Select the explicitly versioned release signing policy
+        id: profile
+        env:
+          REQUIRE_APPLE_SIGNING: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
+        run: |
+          if [ "$REQUIRE_APPLE_SIGNING" = "true" ]; then
+            python scripts/sign_release.py policy --require-apple-signing
+          else
+            python scripts/sign_release.py policy
+          fi
 
-      - name: Resolve signing policy
-        id: signing_policy
-        run: python scripts/sign_release.py policy --root .
-
-  # ── 2. Native builds ──────────────────────────────────────────────────────
-  # Each runner builds its target; native hosts also run unit tests and the
-  # CLI contract. macos-13 (Intel) runners are retired, so the x64 build
-  # cross-compiles on macos-15.
   native:
-    needs: preflight
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - os: macos-15
-            target: macos-arm64
-            cross: false
-          - os: macos-15
-            target: macos-x64
-            cross: true
-          - os: windows-2025
-            target: windows-x64
-            cross: false
-    runs-on: ${{ matrix.os }}
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+    with:
+      source_sha: ${{ needs.gate.outputs.source_sha }}
+      release_call: true
+
+  compile:
+    needs: [native, gate]
+    runs-on: macos-15
+    env:
+      FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
+      TOOL4D_URL: ${{ vars.TOOL4D_URL }}
+      TOOL4D_SHA256: ${{ vars.TOOL4D_SHA256 }}
+      RELEASE_TAG: ${{ needs.gate.outputs.release_tag }}
+      RELEASE_SHA: ${{ needs.gate.outputs.source_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.preflight.outputs.source_sha }}
-
+          ref: ${{ needs.gate.outputs.source_sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/ci_config.py validate --release --tag "$RELEASE_TAG"
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.26.10'
           cache: false
-
-      - uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: '3.12'
-
-      - name: Build, test and smoke-test CLI
-        run: python scripts/build_cli.py --target ${{ matrix.target }} ${{ matrix.cross && '--cross' || '' }}
-        shell: bash
-
+          name: component-resources
+          path: build/resources
+      - name: Restore validated native resources
+        shell: python
+        run: |
+          import pathlib, shutil, sys
+          sys.path.insert(0, "scripts")
+          from ci_config import load_config
+          from package_component import validate_resources
+          config = load_config(initialized=True)
+          component = pathlib.Path("component") / config["repository"]
+          destination = component / "Resources" / "bin"
+          shutil.copytree("build/resources", destination, dirs_exist_ok=True)
+          mac, windows = validate_resources(component, config["cli"])
+          mac.chmod(0o755)
+          windows.chmod(0o755)
+      - name: Download SHA-256-verified tool4D
+        run: python scripts/ci_config.py download-tool4d
+      - name: Test interpreted component from a real 4D host before compilation
+        run: |
+          mkdir -p dist
+          python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d
+          cp build/host-status.json dist/MLLP-host-source.json
+      - name: Compile both 4D targets (no source-only fallback)
+        run: python scripts/compile_component.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d
+      - name: Package unsigned compiled dependency-manager component
+        run: python scripts/package_component.py --tag "$RELEASE_TAG" --unpack-test
+      - name: Require real host tests against the actual compiled release component
+        shell: python
+        run: |
+          import pathlib, subprocess, sys
+          sys.path.insert(0, "scripts")
+          from ci_config import load_config
+          config = load_config(initialized=True)
+          component = pathlib.Path("build/release-test") / (config["repository"] + ".4dbase")
+          subprocess.run([sys.executable, "scripts/test_4d.py", "--tool4d",
+                          ".tools/tool4d.app/Contents/MacOS/tool4d",
+                          "--component", str(component)], check=True)
+      - name: Developer ID sign and notarize the production distribution
+        if: needs.gate.outputs.apple_signing == 'true'
+        env:
+          APPLE_DEVELOPER_ID_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE }}
+          APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          NOTARYTOOL_APPLE_ID: ${{ secrets.NOTARYTOOL_APPLE_ID }}
+          NOTARYTOOL_TEAM_ID: ${{ secrets.NOTARYTOOL_TEAM_ID }}
+          NOTARYTOOL_PASSWORD: ${{ secrets.NOTARYTOOL_PASSWORD }}
+          CODESIGN_APPLE_ID: ${{ secrets.CODESIGN_APPLE_ID }}
+        run: python scripts/sign_release.py sign --require-apple-signing
+      - name: Test the final distributed ZIP after signing and notarization
+        shell: python
+        run: |
+          import pathlib, shutil, subprocess, sys
+          sys.path.insert(0, "scripts")
+          from ci_config import load_config
+          from package_component import unpack_for_test
+          config = load_config(initialized=True)
+          archive = pathlib.Path("dist") / (config["repository"] + ".zip")
+          component = unpack_for_test(pathlib.Path.cwd(), archive)
+          subprocess.run([sys.executable, "scripts/test_4d.py", "--tool4d",
+                          ".tools/tool4d.app/Contents/MacOS/tool4d",
+                          "--component", str(component)], check=True)
+          shutil.copy2("build/host-status.json", "dist/MLLP-host-compiled.json")
+          shutil.copy2("build/compile-status.json", "dist/MLLP-compile.json")
+      - name: Record hashes of the validated final release assets
+        shell: python
+        run: |
+          import hashlib, pathlib
+          dist = pathlib.Path("dist")
+          files = sorted(path for path in dist.iterdir() if path.is_file() and path.name != "SHA256SUMS")
+          (dist / "SHA256SUMS").write_text("".join(
+              hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n"
+              for path in files), encoding="utf-8")
       - uses: actions/upload-artifact@v4
         with:
-          name: cli-${{ matrix.target }}
-          path: build/${{ matrix.target }}/*
+          name: compiled-release
+          path: dist/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
-  # ── 3. Assemble universal binary + package + sign + compile + publish ─────
-  compile-sign-publish:
-    needs: [preflight, native]
-    runs-on: macos-15
+  publish:
+    needs: [compile, gate]
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
-    env:
-      RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
-      RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
-      APPLE_SIGNING: ${{ needs.preflight.outputs.apple_signing }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.preflight.outputs.source_sha }}
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.x'
-          cache: false
-
+          ref: ${{ needs.gate.outputs.source_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      # Download all three native builds
       - uses: actions/download-artifact@v4
         with:
-          name: cli-macos-arm64
-          path: build/macos-arm64
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: cli-macos-x64
-          path: build/macos-x64
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: cli-windows-x64
-          path: build/windows-x64
-
-      # Assemble universal macOS binary and place into component resources
-      - name: Assemble universal binary
-        run: |
-          mkdir -p host-4d/component/mllp/Resources/bin/macOS
-          mkdir -p host-4d/component/mllp/Resources/bin/Windows
-          lipo -create -output host-4d/component/mllp/Resources/bin/macOS/mllp \
-            build/macos-arm64/mllp \
-            build/macos-x64/mllp
-          chmod 755 host-4d/component/mllp/Resources/bin/macOS/mllp
-          cp build/windows-x64/mllp.exe \
-             host-4d/component/mllp/Resources/bin/Windows/mllp.exe
-          lipo -info host-4d/component/mllp/Resources/bin/macOS/mllp
-
-      # Download the pinned tool4d compiler (URL and SHA256 from package.json;
-      # TOOL4D_URL/TOOL4D_SHA256 may override both, together only)
-      - name: Download pinned tool4d
-        env:
-          TOOL4D_URL:    ${{ vars.TOOL4D_URL }}
-          TOOL4D_SHA256: ${{ vars.TOOL4D_SHA256 }}
-        run: |
-          TOOL4D=$(python scripts/fetch_tool4d.py)
-          echo "TOOL4D=$TOOL4D" >> $GITHUB_ENV
-
-      # Compile the 4D component via the tooling/compiler driver project
-      - name: Compile 4D component
-        run: python scripts/compile_component.py --tool4d "$TOOL4D"
-
-      # Package the unsigned MLLP.zip
-      - name: Package unsigned MLLP.zip
-        run: python scripts/package_component.py --tag "$RELEASE_TAG"
-
-      # Sign and notarize (only when Apple credentials are available)
-      - name: Sign and notarize
-        if: needs.preflight.outputs.apple_signing == 'true'
-        env:
-          APPLE_DEVELOPER_ID_CERTIFICATE:          ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE }}
-          APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
-          KEYCHAIN_PASSWORD:                        ${{ secrets.KEYCHAIN_PASSWORD }}
-          NOTARYTOOL_APPLE_ID:                      ${{ secrets.NOTARYTOOL_APPLE_ID }}
-          NOTARYTOOL_TEAM_ID:                       ${{ secrets.NOTARYTOOL_TEAM_ID }}
-          NOTARYTOOL_PASSWORD:                      ${{ secrets.NOTARYTOOL_PASSWORD }}
-          CODESIGN_APPLE_ID:                        ${{ secrets.CODESIGN_APPLE_ID }}
-        run: >-
-          python scripts/sign_release.py sign --root .
-          --require-apple-signing
-
-      # Create the git tag and GitHub Release
-      - name: Publish GitHub Release
+          name: compiled-release
+          path: dist
+      - name: Publish only after compilation and packaging succeed
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.gate.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.gate.outputs.source_sha }}
+          APPLE_SIGNING_REQUIRED: ${{ needs.gate.outputs.apple_signing }}
         run: |
-          TAG="$RELEASE_TAG"
-          SHA="$RELEASE_SHA"
-
-          # Create the tag at the exact release commit
-          git tag "$TAG" "$SHA"
-          git push origin "$TAG"
-
-          # Collect release assets
-          ASSETS=(dist/MLLP.zip)
-          if [ "$APPLE_SIGNING" = "true" ]; then
-            ASSETS+=(dist/MLLP.dmg dist/MLLP-signing.json)
-          fi
-
-          SIGN_NOTE=""
-          if [ "$APPLE_SIGNING" = "true" ]; then
-            SIGN_NOTE="macOS CLI is Developer ID signed; DMG is notarized and stapled. MLLP.zip was repacked from the mounted notarized DMG."
+          git fetch --force --no-tags origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          python scripts/release_ref.py verify --tag "$RELEASE_TAG" --expected-sha "$RELEASE_SHA"
+          test -s dist/MLLP.zip
+          if [ "$APPLE_SIGNING_REQUIRED" = "true" ]; then
+            test -s dist/MLLP.dmg
+            test -s dist/MLLP-signing.json
+            notes="Developer ID signed macOS CLI and native library; Apple-notarized, stapled DMG. MLLP.zip preserves the standard dependency-manager layout and was packed from the approved container, then loaded in a real 4D host with compiled:true. Windows x64 CLI is unsigned."
           else
-            SIGN_NOTE="Unsigned release; no Apple credentials were used."
+            notes="Unsigned compiled component with universal macOS and x64 Windows CLI resources. This development distribution is not signed or notarized."
           fi
-
-          gh release create "$TAG" "${ASSETS[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --title "$TAG" \
-            --notes "$(printf '%s\n\n%s\n\n%s' \
-              "MLLP component release $TAG." \
-              "$SIGN_NOTE" \
-              "Install via 4D Dependency Manager: add miyako/MLLP at tag $TAG. The ZIP contains mllp.4dbase/ with the compiled component and bundled CLI binaries for macOS (universal) and Windows (x64).")"
-
-      - name: Upload dist artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-dist
-          path: dist/
-          if-no-files-found: warn
-          retention-days: 30
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "$RELEASE_TAG" dist/* --verify-tag --title "MLLP $RELEASE_TAG" \
+            --notes "$notes Source commit: $RELEASE_SHA. RFC 9562 UUIDv7 generation; no monotonicity guarantee. See the attached hashes and host reports."
