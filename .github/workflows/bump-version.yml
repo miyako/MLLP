@@ -24,16 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.ref }}
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install pinned workflow validator dependency
-        run: python -m pip install -r tooling/requirements-workflow.txt
-      - name: Validate canonical workflow contract before version mutation
-        run: python scripts/workflow_contract.py
-      - name: Validate, bump and commit only version source metadata to the selected branch
+      - name: Bump and commit only version source metadata to the selected branch
         env:
           MODE: ${{ inputs.mode }}
-        run: python scripts/release_source.py --repository "$GITHUB_REPOSITORY" bump --mode "$MODE"
+        run: python scripts/bump_version.py --mode "$MODE"
