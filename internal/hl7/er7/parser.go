@@ -65,15 +65,15 @@ type Message struct {
 	// Segments in document order, including Z-segments.
 	Segments []Segment
 	// MSH metadata extracted for convenience (all also available via Segments).
-	Version     string // MSH-12
-	MessageType string // MSH-9 (e.g. "ADT^A01")
-	ControlID   string // MSH-10
+	Version      string // MSH-12
+	MessageType  string // MSH-9 (e.g. "ADT^A01")
+	ControlID    string // MSH-10
 	ProcessingID string // MSH-11
-	SendingApp  string // MSH-3
-	SendingFac  string // MSH-4
+	SendingApp   string // MSH-3
+	SendingFac   string // MSH-4
 	ReceivingApp string // MSH-5
 	ReceivingFac string // MSH-6
-	DateTime    string // MSH-7
+	DateTime     string // MSH-7
 	// ACKMode fields from MSH-15 and MSH-16.
 	AcceptACKType string // MSH-15
 	AppACKType    string // MSH-16
@@ -229,17 +229,17 @@ func extractMSH(msg *Message) error {
 		}
 		return f[i]
 	}
-	msg.SendingApp   = get(3)
-	msg.SendingFac   = get(4)
+	msg.SendingApp = get(3)
+	msg.SendingFac = get(4)
 	msg.ReceivingApp = get(5)
 	msg.ReceivingFac = get(6)
-	msg.DateTime     = get(7)
-	msg.MessageType  = get(9)
-	msg.ControlID    = get(10)
+	msg.DateTime = get(7)
+	msg.MessageType = get(9)
+	msg.ControlID = get(10)
 	msg.ProcessingID = get(11)
-	msg.Version      = get(12)
+	msg.Version = get(12)
 	msg.AcceptACKType = get(15)
-	msg.AppACKType   = get(16)
+	msg.AppACKType = get(16)
 	msg.CharacterSet = get(18)
 	return nil
 }

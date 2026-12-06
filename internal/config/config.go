@@ -14,11 +14,11 @@ import (
 
 // Config is the root configuration structure.
 type Config struct {
-	Listener ListenerConfig `toml:"listener"`
+	Listener  ListenerConfig  `toml:"listener"`
 	Connector ConnectorConfig `toml:"connector"`
-	TLS      TLSConfig      `toml:"tls"`
-	ACK      ACKConfig      `toml:"ack"`
-	Host     HostConfig     `toml:"host"`
+	TLS       TLSConfig       `toml:"tls"`
+	ACK       ACKConfig       `toml:"ack"`
+	Host      HostConfig      `toml:"host"`
 }
 
 // ListenerConfig holds inbound listener settings.
@@ -54,7 +54,7 @@ type ACKConfig struct {
 
 // HostConfig holds host protocol settings.
 type HostConfig struct {
-	Protocol           int `toml:"protocol"`            // must be 1
+	Protocol           int `toml:"protocol"`             // must be 1
 	MaxPendingMessages int `toml:"max_pending_messages"` // 0 = 100
 }
 

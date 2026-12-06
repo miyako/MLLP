@@ -144,10 +144,10 @@ func TestUnexpectedVTInsideFrame(t *testing.T) {
 	msg := []byte("valid")
 	// A VT mid-stream: inject VT + "garbage", then the real frame.
 	var raw []byte
-	raw = append(raw, VT)                 // start frame
+	raw = append(raw, VT)                   // start frame
 	raw = append(raw, []byte("garbage")...) // partial payload
-	raw = append(raw, VT)                 // unexpected VT resets
-	raw = append(raw, msg...)             // new payload
+	raw = append(raw, VT)                   // unexpected VT resets
+	raw = append(raw, msg...)               // new payload
 	raw = append(raw, FS, CR)
 	frames, err := decodeAll(bytes.NewReader(raw), DefaultMaxFrame)
 	if err != nil {

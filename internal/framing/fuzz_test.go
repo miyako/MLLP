@@ -16,7 +16,7 @@ func FuzzDecoder(f *testing.F) {
 		{VT, FS, CR},
 		{VT, 'A', 'B', FS, CR},
 		{VT, VT, 'X', FS, CR},
-		{VT, 'A', FS, 'X'},          // missing CR
+		{VT, 'A', FS, 'X'},           // missing CR
 		{VT, 'A'},                    // incomplete frame
 		{0x00, VT, 'P', 'A', FS, CR}, // junk before VT
 		encode([]byte("MSH|^~\\&|A|B|C|D|20260101||ADT^A01|ID1|P|2.5.1\r")),
