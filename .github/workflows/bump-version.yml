@@ -1,0 +1,41 @@
+name: Bump version
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Semantic version increment
+        required: true
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-version-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Bump version and commit
+        env:
+          MODE: ${{ inputs.mode }}
+          GITHUB_EVENT_NAME: workflow_dispatch
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: python scripts/bump_release.py bump --mode "$MODE"

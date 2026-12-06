@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "args": ["version"],
+      "exitCode": 0,
+      "stdout": {"protocol": 1, "version": "$VERSION"},
+      "stderr": ""
+    },
+    {
+      "args": ["convert", "--from", "er7", "--to", "json"],
+      "exitCode": 0,
+      "stdoutPattern": "\\{.*\"kind\":\"message\".*\\}\n",
+      "stderrPattern": ".*",
+      "stdin": "MSH|^~\\&|A|B|C|D|20260101||ADT^A01|ID1|P|2.5.1\rPID|1||12345||Doe^John\r"
+    },
+    {
+      "args": ["listen", "--bind", "0.0.0.0:2575"],
+      "exitCode": 2,
+      "stdout": "",
+      "stderrPattern": ".*"
+    },
+    {
+      "args": ["convert", "--from", "er7", "--to", "json", "--file", "/nonexistent/path.hl7"],
+      "exitCode": 2,
+      "stdout": "",
+      "stderrPattern": ".*"
+    }
+  ]
+}

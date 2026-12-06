@@ -1,0 +1,7 @@
+{
+  "name": "MLLP",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MLLP client and server for 4D — HL7 v2 over TCP/TLS with NDJSON host protocol",
+  "license": "MIT"
+}
