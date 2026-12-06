@@ -8,7 +8,7 @@ A portable, self-contained MLLP client/server CLI that lets 4D and other host ap
 
 ```
 Host application          stdin/stdout           mllp CLI              TCP/TLS
-(4D SystemWorker)  ←── NDJSON Protocol 1 ───→  ┌──────────┐  ←───→  Remote HL7 system
+(4D SystemWorker)  ←─── NDJSON Protocol 1 ────→  ┌──────────┐  ←───→  Remote HL7 system
                                                  │ listen   │
                                                  │ connect  │
                                                  │ send     │
