@@ -1,6 +1,12 @@
 // Package tests contains the golden corpus tests.
-// Every .hl7 file in tests/golden/ must parse without error.
-// The test also verifies the canonical codec can round-trip each message.
+//
+// TestGoldenCorpusParses: every .hl7 file in tests/golden/ (except the
+// edge-cases/error/ subdirectory) must parse without error and round-trip
+// through the canonical JSON codec.
+//
+// TestGoldenErrorFixtures: every .hl7 file in tests/golden/edge-cases/error/
+// must cause er7.Parse to return a non-nil error (they are intentionally
+// malformed or batch messages that v1 rejects).
 package tests
 
 import (
@@ -13,22 +19,36 @@ import (
 	"github.com/miyako/mllp/internal/hl7/er7"
 )
 
-func TestGoldenCorpusParses(t *testing.T) {
-	fixtures, err := filepath.Glob("golden/**/*.hl7")
+// collectFixtures returns all .hl7 files under root, excluding any path that
+// contains the string "error" as a directory component.
+func collectFixtures(t *testing.T, root string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return nil
+		}
+		if filepath.Ext(path) != ".hl7" {
+			return nil
+		}
+		// Exclude the error fixtures directory.
+		if strings.Contains(filepath.ToSlash(path), "/error/") {
+			return nil
+		}
+		out = append(out, path)
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Also match one level deeper for edge-cases/.
-	more, _ := filepath.Glob("golden/*/*.hl7")
-	seen := map[string]bool{}
-	for _, f := range fixtures {
-		seen[f] = true
-	}
-	for _, f := range more {
-		if !seen[f] {
-			fixtures = append(fixtures, f)
-		}
-	}
+	return out
+}
+
+func TestGoldenCorpusParses(t *testing.T) {
+	fixtures := collectFixtures(t, "golden")
 	if len(fixtures) == 0 {
 		t.Fatal("no .hl7 fixtures found")
 	}
@@ -80,6 +100,49 @@ func TestGoldenCorpusParses(t *testing.T) {
 			// 5. Raw field must equal the input (or rawBase64 must be non-empty).
 			if cm.HL7.Raw == "" && cm.HL7.RawBase64 == "" {
 				t.Error("both raw and rawBase64 are empty")
+			}
+		})
+	}
+}
+
+// TestGoldenErrorFixtures verifies that intentionally invalid fixtures
+// cause er7.Parse to return an error. These files are in edge-cases/error/.
+func TestGoldenErrorFixtures(t *testing.T) {
+	var fixtures []string
+	err := filepath.Walk("golden/edge-cases/error", func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && filepath.Ext(path) == ".hl7" {
+			fixtures = append(fixtures, path)
+		}
+		return nil
+	})
+	if err != nil {
+		if os.IsNotExist(err) {
+			t.Skip("no error fixtures directory")
+		}
+		t.Fatal(err)
+	}
+	if len(fixtures) == 0 {
+		t.Skip("no error fixtures found")
+	}
+	for _, path := range fixtures {
+		path := path
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			normalised := strings.ReplaceAll(string(raw), "\r\n", "\r")
+			normalised = strings.ReplaceAll(normalised, "\n", "\r")
+			payload := []byte(normalised)
+
+			_, err = er7.Parse(payload)
+			if err == nil {
+				t.Errorf("er7.Parse: expected error for %s, got nil", filepath.Base(path))
+			} else {
+				t.Logf("er7.Parse correctly rejected %s: %v", filepath.Base(path), err)
 			}
 		})
 	}

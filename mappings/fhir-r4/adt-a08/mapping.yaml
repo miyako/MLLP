@@ -1,0 +1,23 @@
+# FHIR R4 mapping: ADT^A08 (Update patient information)
+# Same field mapping as ADT^A01. The trigger event (update) is reflected in
+# the Bundle metadata but not in a separate FHIR resource.
+#
+# Version:       1.0.0
+# HL7 versions:  2.4, 2.5, 2.5.1, 2.6, 2.7, 2.7.1
+# FHIR version:  R4
+
+mapping:
+  id: adt-a08
+  version: "1.0.0"
+  source:
+    messageType: "ADT^A08"
+  target:
+    fhirVersion: R4
+    bundleType: collection
+    resources:
+      - Patient
+      - Encounter
+
+notes:
+  - "Same field-level mapping as adt-a01; see adt-a01/mapping.yaml for the full field table."
+  - "FHIR PUT/PATCH semantics for Patient updates are a host application responsibility."

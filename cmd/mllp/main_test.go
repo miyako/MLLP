@@ -99,9 +99,29 @@ func TestConvertMissingFromTo(t *testing.T) {
 	}
 }
 
-func TestConvertUnsupportedFormat(t *testing.T) {
-	if err := run([]string{"convert", "--from", "xml", "--to", "json"}, nil, io.Discard, io.Discard); err == nil {
-		t.Fatal("expected error for unsupported format")
+func TestConvertToFHIR(t *testing.T) {
+	content := "MSH|^~\\&|HIS|CENTRAL|LAB|PATH|20261117100000||ADT^A01|ID1|P|2.5.1\rPID|1||12345^^^MRN||Doe^John||19800101|M\r"
+	var out bytes.Buffer
+	if err := run([]string{"convert", "--from", "er7", "--to", "fhir"},
+		strings.NewReader(content), &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(bytes.TrimSuffix(out.Bytes(), []byte("\n")), &m); err != nil {
+		t.Fatalf("convert --to fhir produced invalid JSON: %v\n%s", err, out.String())
+	}
+	if m["fhirVersion"] != "R4" {
+		t.Errorf("fhirVersion: got %v", m["fhirVersion"])
+	}
+	bundle, _ := m["resource"].(map[string]any)
+	if bundle == nil || bundle["resourceType"] != "Bundle" {
+		t.Errorf("resource.resourceType: got %v", m["resource"])
+	}
+}
+
+func TestConvertUnsupportedToFormat(t *testing.T) {
+	if err := run([]string{"convert", "--from", "er7", "--to", "xml"}, nil, io.Discard, io.Discard); err == nil {
+		t.Fatal("expected error for unsupported --to format")
 	}
 }
 

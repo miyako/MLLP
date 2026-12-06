@@ -1,0 +1,22 @@
+# FHIR R4 mapping: ADT^A04 (Register a patient)
+# Identical mapping to ADT^A01 — Patient class changes (O for outpatient).
+#
+# Version:       1.0.0
+# HL7 versions:  2.4, 2.5, 2.5.1, 2.6, 2.7, 2.7.1
+# FHIR version:  R4
+
+mapping:
+  id: adt-a04
+  version: "1.0.0"
+  source:
+    messageType: "ADT^A04"
+  target:
+    fhirVersion: R4
+    bundleType: collection
+    resources:
+      - Patient
+      - Encounter
+
+notes:
+  - "Same field-level mapping as adt-a01; see adt-a01/mapping.yaml for the full field table."
+  - "Encounter.class is typically 'O' (AMB) for registration events."

@@ -4,7 +4,7 @@
 //
 //	mllp listen   --bind 127.0.0.1:2575 [--tls-cert cert.pem --tls-key key.pem]
 //	mllp connect  --host 127.0.0.1 --port 2575 [--tls]
-//	mllp convert  --from er7 --to json --file message.hl7
+//	mllp convert  --from er7 --to json|fhir --file message.hl7
 //	mllp probe    --host 127.0.0.1 --port 2575
 //	mllp version
 //
@@ -31,6 +31,7 @@ import (
 
 	"github.com/miyako/mllp/internal/ack"
 	"github.com/miyako/mllp/internal/codec/canonical"
+	fhircodec "github.com/miyako/mllp/internal/codec/fhir"
 	"github.com/miyako/mllp/internal/config"
 	"github.com/miyako/mllp/internal/hl7/er7"
 	"github.com/miyako/mllp/internal/host/protocol"
@@ -123,8 +124,8 @@ func runConvert(args []string, stdin io.Reader, stdout io.Writer) error {
 	if *from != "er7" {
 		return fmt.Errorf("convert: unsupported --from format %q (supported: er7)", *from)
 	}
-	if *to != "json" {
-		return fmt.Errorf("convert: unsupported --to format %q (supported: json)", *to)
+	if *to != "json" && *to != "fhir" {
+		return fmt.Errorf("convert: unsupported --to format %q (supported: json, fhir)", *to)
 	}
 
 	var payload []byte
@@ -146,6 +147,20 @@ func runConvert(args []string, stdin io.Reader, stdout io.Writer) error {
 	normalized := strings.ReplaceAll(string(payload), "\r\n", "\r")
 	normalized = strings.ReplaceAll(normalized, "\n", "\r")
 	payload = []byte(normalized)
+
+	if *to == "fhir" {
+		parsed, err := er7.Parse(payload)
+		if err != nil {
+			return fmt.Errorf("convert: hl7 parse: %w", err)
+		}
+		result, err := fhircodec.Map(parsed)
+		if err != nil {
+			return fmt.Errorf("convert: fhir map: %w", err)
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetEscapeHTML(false)
+		return enc.Encode(result)
+	}
 
 	msg, err := canonical.Encode(payload, canonical.Options{
 		ID: nonce(), ConnectionID: "offline", Direction: "inbound",
@@ -250,6 +265,11 @@ func runListen(args []string, stdin io.Reader, stdout, stderr io.Writer, log *lo
 		}
 	}()
 
+	// Periodic ticker to expire host ACK timeouts even when no new frames arrive.
+	ackTimeoutMs := cfg.ACK.TimeoutMs
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -264,8 +284,13 @@ func runListen(args []string, stdin io.Reader, stdout, stderr io.Writer, log *lo
 		case ev := <-l.Events():
 			emitStatus(out, ev, log)
 
+		case <-ticker.C:
+			if ackTimeoutMs > 0 {
+				expirePendingTimeouts(pending, ackTimeoutMs, out, log)
+			}
+
 		case frame := <-l.Frames():
-			if err := handleFrame(frame, pending, l.Sends(), out, log); err != nil {
+			if err := handleFrame(frame, pending, cfg.Host.MaxPendingMessages, ackTimeoutMs, l.Sends(), out, log); err != nil {
 				log.Error("frame handling failed", map[string]any{"connectionId": frame.ConnectionID, "error": err.Error()})
 			}
 		}
@@ -330,6 +355,10 @@ func runConnect(args []string, stdin io.Reader, stdout, stderr io.Writer, log *l
 
 	log.Info("connector started", map[string]any{"host": *host, "port": *port})
 
+	// helloReceived is closed when the first valid hello is processed,
+	// gating forwarding of remote frames to the host.
+	helloReceived := make(chan struct{})
+
 	// For connect mode, pendingSends maps CLI send ID → original message.
 	// ACK correlation is handled when remote ACKs arrive as inbound frames.
 	pending := map[string]string{}
@@ -343,7 +372,7 @@ func runConnect(args []string, stdin io.Reader, stdout, stderr io.Writer, log *l
 				failures <- err
 				return
 			}
-			if err := handleHostCommandConnector(cmd, connector.Sends(), out, log, cancel); err != nil {
+			if err := handleHostCommandConnector(cmd, connector.Sends(), out, log, cancel, helloReceived); err != nil {
 				failures <- err
 				return
 			}
@@ -362,6 +391,14 @@ func runConnect(args []string, stdin io.Reader, stdout, stderr io.Writer, log *l
 		case ev := <-connector.Events():
 			emitStatus(out, ev, log)
 		case frame := <-connector.Frames():
+			// Drop frames that arrive before hello; they cannot be correlated.
+			select {
+			case <-helloReceived:
+			default:
+				log.Warn("frame received before hello; discarding",
+					map[string]any{"connectionId": frame.ConnectionID})
+				continue
+			}
 			// In connect mode, inbound frames are ACKs from the remote system.
 			if err := handleRemoteACK(frame, pending, out, log); err != nil {
 				log.Error("remote ACK handling failed", map[string]any{"error": err.Error()})
@@ -528,12 +565,31 @@ func runProbe(args []string, stdout io.Writer, log *logging.Logger) error {
 type pendingMsg struct {
 	connectionID string
 	original     *er7.Message // needed to build the HL7 ACK bytes
+	receivedAt   time.Time    // used to enforce the host ACK timeout
 }
 
 // handleFrame converts a raw MLLP frame to a canonical JSON message and
-// forwards it to the host. It stores the original parsed message in pending
-// so that handleHostACK can later build the correct HL7 ACK bytes.
-func handleFrame(frame transport.Frame, pending map[string]*pendingMsg, sends chan<- transport.SendRequest, out *protocol.SafeWriter, log *logging.Logger) error {
+// forwards it to the host. It enforces the max-pending-messages limit
+// (backpressure) and stores the original parsed message so that
+// handleHostACK can later build the correct HL7 ACK bytes.
+func handleFrame(frame transport.Frame, pending map[string]*pendingMsg, maxPending, ackTimeoutMs int, sends chan<- transport.SendRequest, out *protocol.SafeWriter, log *logging.Logger) error {
+	// Enforce backpressure: reject new frames when the host is too slow.
+	if maxPending > 0 && len(pending) >= maxPending {
+		log.Warn("max pending messages reached; rejecting inbound frame",
+			map[string]any{"connectionId": frame.ConnectionID, "pending": len(pending), "max": maxPending})
+		_ = out.Write(map[string]any{
+			"protocol": 1, "kind": "error", "code": "backpressure",
+			"message":      "max pending messages reached; host is not acknowledging fast enough",
+			"connectionId": frame.ConnectionID,
+		})
+		return nil
+	}
+
+	// Before adding a new message, expire any that have timed out.
+	if ackTimeoutMs > 0 {
+		expirePendingTimeouts(pending, ackTimeoutMs, out, log)
+	}
+
 	msgID := "msg-" + nonce()
 
 	parsed, err := er7.Parse(frame.Payload)
@@ -542,7 +598,11 @@ func handleFrame(frame transport.Frame, pending map[string]*pendingMsg, sends ch
 		return sendParseErrorACK(frame, sends, log)
 	}
 
-	pending[msgID] = &pendingMsg{connectionID: frame.ConnectionID, original: parsed}
+	pending[msgID] = &pendingMsg{
+		connectionID: frame.ConnectionID,
+		original:     parsed,
+		receivedAt:   time.Now(),
+	}
 
 	msg, err := canonical.Encode(frame.Payload, canonical.Options{
 		ID:           msgID,
@@ -558,6 +618,28 @@ func handleFrame(frame transport.Frame, pending map[string]*pendingMsg, sends ch
 	}
 
 	return out.Write(msg)
+}
+
+// expirePendingTimeouts scans pending for messages whose host ACK has not
+// arrived within ackTimeoutMs milliseconds. For each expired entry it emits a
+// host_timeout error event and removes it from pending. The remote peer will
+// not receive an ACK for these messages; the outcome is "unknown delivery".
+func expirePendingTimeouts(pending map[string]*pendingMsg, ackTimeoutMs int, out *protocol.SafeWriter, log *logging.Logger) {
+	threshold := time.Duration(ackTimeoutMs) * time.Millisecond
+	for id, pm := range pending {
+		if time.Since(pm.receivedAt) >= threshold {
+			log.Warn("host ACK timeout; message outcome unknown",
+				map[string]any{"id": id, "connectionId": pm.connectionID,
+					"controlId": pm.original.ControlID, "ackTimeoutMs": ackTimeoutMs})
+			_ = out.Write(map[string]any{
+				"protocol": 1, "kind": "error", "code": "host_timeout",
+				"message":      "host did not acknowledge message within ACK timeout",
+				"id":           id,
+				"connectionId": pm.connectionID,
+			})
+			delete(pending, id)
+		}
+	}
 }
 
 func sendParseErrorACK(frame transport.Frame, sends chan<- transport.SendRequest, log *logging.Logger) error {
@@ -652,10 +734,17 @@ func handleHostACK(cmd *protocol.HostCommand, pending map[string]*pendingMsg, se
 	return nil
 }
 
-func handleHostCommandConnector(cmd *protocol.HostCommand, sends chan<- transport.SendRequest, out *protocol.SafeWriter, log *logging.Logger, cancel context.CancelFunc) error {
+func handleHostCommandConnector(cmd *protocol.HostCommand, sends chan<- transport.SendRequest, out *protocol.SafeWriter, log *logging.Logger, cancel context.CancelFunc, helloReceived chan struct{}) error {
 	switch cmd.Kind {
 	case protocol.KindHello:
 		log.Info("host hello received", nil)
+		// Signal that the host handshake is complete; frames may now be forwarded.
+		select {
+		case <-helloReceived:
+			// Already closed — duplicate hello was caught by the protocol reader.
+		default:
+			close(helloReceived)
+		}
 	case protocol.KindSend:
 		return handleHostSend(cmd, sends, out, log)
 	case protocol.KindShutdown:

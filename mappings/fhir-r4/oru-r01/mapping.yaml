@@ -1,0 +1,75 @@
+# FHIR R4 mapping: ORU^R01 (Unsolicited observation message) → Patient + DiagnosticReport + Observation
+#
+# Version:       1.0.0
+# HL7 versions:  2.4, 2.5, 2.5.1, 2.6, 2.7, 2.7.1
+# FHIR version:  R4
+# Reference:     https://hl7.org/fhir/uv/v2mappings/
+
+mapping:
+  id: oru-r01
+  version: "1.0.0"
+  source:
+    messageType: "ORU^R01"
+    hl7Versions:
+      - "2.4"
+      - "2.5"
+      - "2.5.1"
+      - "2.6"
+      - "2.7"
+      - "2.7.1"
+  target:
+    fhirVersion: R4
+    bundleType: collection
+    resources:
+      - Patient
+      - DiagnosticReport
+      - Observation
+
+segments:
+  MSH:
+    description: "Message header"
+    mapped: true
+    fields:
+      MSH-7:  { target: "meta", note: "timestamp" }
+
+  PID:
+    description: "Patient identification — same mapping as ADT^A01"
+    mapped: true
+    fields:
+      PID-3:  { target: "Patient.identifier" }
+      PID-5:  { target: "Patient.name" }
+      PID-7:  { target: "Patient.birthDate" }
+      PID-8:  { target: "Patient.gender" }
+
+  OBR:
+    description: "Observation request"
+    mapped: true
+    fields:
+      OBR-4:  { target: "DiagnosticReport.code", note: "code^display, no LOINC binding enforced" }
+      OBR-7:  { target: "DiagnosticReport.effectiveDateTime" }
+      OBR-2:  { target: null, reason: "no-mapping", note: "placer order number" }
+      OBR-3:  { target: null, reason: "no-mapping", note: "filler order number" }
+      OBR-16: { target: null, reason: "no-mapping", note: "ordering provider" }
+      OBR-22: { target: null, reason: "no-mapping", note: "results report/change date/time" }
+      OBR-25: { target: null, reason: "no-mapping", note: "result status" }
+
+  OBX:
+    description: "Observation/result"
+    mapped: true
+    fields:
+      OBX-2:  { target: "Observation.value[x]", note: "value type dispatch: NM→valueQuantity, ST/TX→valueString, CWE/CE→valueCodeableConcept; other types listed as unmapped" }
+      OBX-3:  { target: "Observation.code", note: "code^display, no LOINC binding enforced" }
+      OBX-5:  { target: "Observation.value[x]", note: "see OBX-2" }
+      OBX-6:  { target: "Observation.valueQuantity.unit", note: "for NM type only" }
+      OBX-7:  { target: null, reason: "no-mapping", note: "reference range" }
+      OBX-8:  { target: "Observation.interpretation", note: "abnormal flags" }
+      OBX-11: { target: "Observation.status", note: "F→final, P→preliminary, C→amended, X→cancelled" }
+      OBX-14: { target: null, reason: "no-mapping", note: "date/time of observation" }
+      OBX-19: { target: null, reason: "no-mapping", note: "date/time of analysis" }
+
+known_omissions:
+  - "Reference range (OBX-7) not mapped"
+  - "Ordering provider (OBR-16) not mapped"
+  - "Order/filler numbers (OBR-2, OBR-3) not mapped"
+  - "NTE segments (comments) not mapped"
+  - "Z-segments are always reported as unmapped"

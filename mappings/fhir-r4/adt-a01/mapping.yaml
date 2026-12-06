@@ -1,0 +1,89 @@
+# FHIR R4 mapping: ADT^A01 (Admit a patient) → Patient + Encounter
+#
+# Version:       1.0.0
+# HL7 versions:  2.4, 2.5, 2.5.1, 2.6, 2.7, 2.7.1
+# FHIR version:  R4
+# Reference:     https://hl7.org/fhir/uv/v2mappings/
+
+mapping:
+  id: adt-a01
+  version: "1.0.0"
+  source:
+    messageType: "ADT^A01"
+    hl7Versions:
+      - "2.4"
+      - "2.5"
+      - "2.5.1"
+      - "2.6"
+      - "2.7"
+      - "2.7.1"
+  target:
+    fhirVersion: R4
+    bundleType: collection
+    resources:
+      - Patient
+      - Encounter
+
+segments:
+  MSH:
+    description: "Message header — used for timestamp and version metadata"
+    mapped: true
+    fields:
+      MSH-7:  { target: "Encounter.period.start", note: "converted to ISO-8601" }
+      MSH-9:  { target: "meta", note: "message type, not a resource field" }
+      MSH-10: { target: "meta", note: "control ID, not a resource field" }
+      MSH-12: { target: "meta", note: "HL7 version" }
+
+  PID:
+    description: "Patient identification"
+    mapped: true
+    fields:
+      PID-3:  { target: "Patient.identifier", note: "first repetition only; assigning authority preserved as text" }
+      PID-5:  { target: "Patient.name", note: "family, given[0], given[1]; suffix and prefix not mapped" }
+      PID-7:  { target: "Patient.birthDate", note: "YYYYMMDD → YYYY-MM-DD" }
+      PID-8:  { target: "Patient.gender", note: "M/F/O/U → male/female/other/unknown" }
+      PID-11: { target: "Patient.address", note: "street, city, state, zip, country; county (PID-11.9) not mapped" }
+      PID-4:  { target: null, reason: "no-mapping", note: "alternate patient ID deprecated in 2.7" }
+      PID-6:  { target: null, reason: "no-mapping", note: "mother's maiden name not in R4 Patient" }
+      PID-9:  { target: null, reason: "no-mapping", note: "patient alias" }
+      PID-13: { target: null, reason: "no-mapping", note: "phone number — not mapped in this version" }
+      PID-14: { target: null, reason: "no-mapping", note: "business phone — not mapped in this version" }
+      PID-16: { target: null, reason: "no-mapping", note: "marital status" }
+      PID-17: { target: null, reason: "no-mapping", note: "religion" }
+      PID-18: { target: null, reason: "no-mapping", note: "patient account number" }
+      PID-19: { target: null, reason: "no-mapping", note: "SSN — PHI; must not be logged" }
+      PID-20: { target: null, reason: "no-mapping", note: "driver's licence — PHI" }
+
+  PV1:
+    description: "Patient visit"
+    mapped: true
+    fields:
+      PV1-2:  { target: "Encounter.class", note: "I→IMP, O→AMB, E→EMER, P→PRENC" }
+      PV1-3:  { target: "Encounter.location[0].location.display", note: "ward^room^bed joined as display string" }
+      PV1-7:  { target: null, reason: "no-mapping", note: "attending doctor" }
+      PV1-10: { target: null, reason: "no-mapping", note: "hospital service" }
+      PV1-19: { target: null, reason: "no-mapping", note: "visit number" }
+      PV1-44: { target: null, reason: "no-mapping", note: "admit date/time" }
+      PV1-45: { target: null, reason: "no-mapping", note: "discharge date/time" }
+
+  EVN:
+    description: "Event type — not mapped to a FHIR resource in this version"
+    mapped: false
+    fields:
+      EVN-1:  { target: null, reason: "no-mapping", note: "event type code" }
+      EVN-2:  { target: null, reason: "no-mapping", note: "recorded date/time" }
+
+  NK1:
+    description: "Next of kin — Patient.contact in R4, not mapped in this version"
+    mapped: false
+    fields:
+      NK1-2:  { target: null, reason: "no-mapping", note: "NK name" }
+      NK1-3:  { target: null, reason: "no-mapping", note: "relationship" }
+
+known_omissions:
+  - "Patient.telecom (PID-13, PID-14) not mapped"
+  - "Patient.contact (NK1) not mapped"
+  - "Patient.maritalStatus (PID-16) not mapped"
+  - "Encounter attending doctor (PV1-7) not mapped"
+  - "Encounter.hospitalization not mapped"
+  - "Z-segments are always reported as unmapped"
