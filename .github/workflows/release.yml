@@ -48,7 +48,9 @@ jobs:
         run: python scripts/sign_release.py policy --root .
 
   # ── 2. Native builds ──────────────────────────────────────────────────────
-  # Each runner builds its native target, runs unit tests and CLI contract.
+  # Each runner builds its target; native hosts also run unit tests and the
+  # CLI contract. macos-13 (Intel) runners are retired, so the x64 build
+  # cross-compiles on macos-15.
   native:
     needs: preflight
     strategy:
@@ -57,10 +59,13 @@ jobs:
         include:
           - os: macos-15
             target: macos-arm64
-          - os: macos-13
+            cross: false
+          - os: macos-15
             target: macos-x64
+            cross: true
           - os: windows-2025
             target: windows-x64
+            cross: false
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +82,7 @@ jobs:
           python-version: '3.12'
 
       - name: Build, test and smoke-test CLI
-        run: python scripts/build_cli.py --target ${{ matrix.target }}
+        run: python scripts/build_cli.py --target ${{ matrix.target }} ${{ matrix.cross && '--cross' || '' }}
         shell: bash
 
       - uses: actions/upload-artifact@v4
