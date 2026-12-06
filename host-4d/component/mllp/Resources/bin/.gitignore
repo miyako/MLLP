@@ -1,0 +1,6 @@
+# Bundled CLI binaries are build artifacts — not stored in git.
+# Run host-4d/scripts/bundle.sh to populate this directory.
+macOS/
+Windows/
+SHA256SUMS
+version.json
