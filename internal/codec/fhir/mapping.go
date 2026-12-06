@@ -36,11 +36,11 @@ type UnmappedField struct {
 
 // Reasons for unmapped fields.
 const (
-	ReasonNoMapping         = "no-mapping"
-	ReasonUnsupportedType   = "unsupported-data-type"
+	ReasonNoMapping          = "no-mapping"
+	ReasonUnsupportedType    = "unsupported-data-type"
 	ReasonUnsupportedVersion = "unsupported-hl7-version"
-	ReasonZSegment          = "z-segment"
-	ReasonPartnerSpecific   = "partner-specific"
+	ReasonZSegment           = "z-segment"
+	ReasonPartnerSpecific    = "partner-specific"
 )
 
 // Result is the output of a FHIR mapping operation.
@@ -264,9 +264,9 @@ func mapPV1(seg er7.Segment, msg *er7.Message) (Resource, []UnmappedField) {
 	// PV1-2: Patient class → Encounter.class
 	if cls := get(2); cls != "" {
 		clsMap := map[string]string{
-			"I": "IMP",  // inpatient
-			"O": "AMB",  // outpatient / ambulatory
-			"E": "EMER", // emergency
+			"I": "IMP",   // inpatient
+			"O": "AMB",   // outpatient / ambulatory
+			"E": "EMER",  // emergency
 			"P": "PRENC", // preadmit
 		}
 		if fhirCls, ok := clsMap[strings.ToUpper(cls)]; ok {

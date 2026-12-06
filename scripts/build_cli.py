@@ -203,9 +203,13 @@ def build(root, target, cross=False):
 
     # On the native host: run unit tests then contract smoke test.
     if target == native:
+        # The release build is static (CGO_ENABLED=0), but the race detector
+        # used for native tests requires cgo.
+        test_env = env.copy()
+        test_env["CGO_ENABLED"] = "1"
         subprocess.run(
             ["go", "test", "-race", "-count=1", "./..."],
-            cwd=root, env=env, check=True, timeout=300)
+            cwd=root, env=test_env, check=True, timeout=300)
         contract = root / "tests/cli-contract.json"
         if not contract.is_file():
             raise ValueError("tests/cli-contract.json is required")

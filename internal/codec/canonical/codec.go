@@ -50,7 +50,7 @@ type HL7JSON struct {
 	// Present as a string when the payload is valid UTF-8.
 	Raw string `json:"raw,omitempty"`
 	// RawBase64 is set instead of Raw when the payload is not valid UTF-8.
-	RawBase64 string `json:"rawBase64,omitempty"`
+	RawBase64 string        `json:"rawBase64,omitempty"`
 	Segments  []SegmentJSON `json:"segments"`
 }
 

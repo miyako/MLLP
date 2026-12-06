@@ -2,9 +2,10 @@
 // the mllp CLI and its host application (e.g. a 4D SystemWorker).
 //
 // Stream responsibilities:
-//   stdin  — host commands and ACK decisions
-//   stdout — CLI events and inbound HL7 messages
-//   stderr — structured diagnostic logs only (no PHI, no raw payloads)
+//
+//	stdin  — host commands and ACK decisions
+//	stdout — CLI events and inbound HL7 messages
+//	stderr — structured diagnostic logs only (no PHI, no raw payloads)
 //
 // Every message is a single UTF-8 JSON object terminated by LF (\n).
 // stdout must never contain human-readable logs, banners, or progress text.

@@ -163,16 +163,16 @@ type SendRequest struct {
 
 // Listener manages inbound MLLP connections.
 type Listener struct {
-	cfg      ListenConfig
-	tlsCfg   *tls.Config
-	ln       net.Listener
-	frames   chan Frame
-	events   chan ConnEvent
-	sends    chan SendRequest
+	cfg       ListenConfig
+	tlsCfg    *tls.Config
+	ln        net.Listener
+	frames    chan Frame
+	events    chan ConnEvent
+	sends     chan SendRequest
 	connCount atomic.Int64
-	mu       sync.Mutex
-	conns    map[string]*conn
-	wg       sync.WaitGroup
+	mu        sync.Mutex
+	conns     map[string]*conn
+	wg        sync.WaitGroup
 }
 
 // NewListener creates a Listener. Call Start to begin accepting connections.
