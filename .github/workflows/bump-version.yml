@@ -1,10 +1,9 @@
 name: Bump version
-
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Semantic version increment
+        description: Semantic source version increment
         required: true
         type: choice
         options: [patch, minor, major]
@@ -27,15 +26,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Bump version and commit
+      - name: Install pinned workflow validator dependency
+        run: python -m pip install -r tooling/requirements-workflow.txt
+      - name: Validate canonical workflow contract before version mutation
+        run: python scripts/workflow_contract.py
+      - name: Validate, bump and commit only version source metadata to the selected branch
         env:
           MODE: ${{ inputs.mode }}
-          GITHUB_EVENT_NAME: workflow_dispatch
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_SHA: ${{ github.sha }}
-        run: python scripts/bump_release.py bump --mode "$MODE"
+        run: python scripts/release_source.py --repository "$GITHUB_REPOSITORY" bump --mode "$MODE"
