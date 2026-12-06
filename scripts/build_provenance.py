@@ -14,8 +14,12 @@ def source_digest(root):
     files = [root / "template.json", root / "package.json"]
     if (root / "workflow-contract.json").exists():
         files.append(root / "workflow-contract.json")
-    files += sorted(path for path in (root / "cli").rglob("*")
-                    if path.is_file() and path.relative_to(root / "cli").parts[0] not in {"target", "build"})
+    # Sort by the ordinal POSIX path string: sorting Path objects directly is
+    # case-insensitive on Windows and case-sensitive elsewhere, which made the
+    # same checkout hash differently per platform (vendored mixed-case names).
+    files += sorted((path for path in (root / "cli").rglob("*")
+                     if path.is_file() and path.relative_to(root / "cli").parts[0] not in {"target", "build"}),
+                    key=lambda path: path.relative_to(root).as_posix())
     digest = hashlib.sha256()
     for path in files:
         if any(parent.is_symlink() for parent in [path, *path.parents]):
@@ -55,7 +59,10 @@ def verify(root, target, executable):
     if not manifest.is_file() or manifest.is_symlink():
         raise ValueError("missing build-manifest.json; rebuild all targets from the current source")
     status = json.loads(manifest.read_text())
-    if (status.get("target") != target or status.get("source_sha256") != source_digest(root)
-            or status.get("commit") != commit(root) or status.get("binary_sha256") != sha256(executable)):
-        raise ValueError("stale or mixed-source CLI build manifest: " + target)
+    expected = {"target": target, "source_sha256": source_digest(root),
+                "commit": commit(root), "binary_sha256": sha256(executable)}
+    mismatched = sorted(name for name, value in expected.items() if status.get(name) != value)
+    if mismatched:
+        raise ValueError("stale or mixed-source CLI build manifest ({}): {}".format(
+            ", ".join(mismatched), target))
     return status

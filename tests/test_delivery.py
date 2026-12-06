@@ -22,7 +22,7 @@ import build_cli
 import ci_config
 import package_component
 from compile_component import input_digest, output_digest
-from build_provenance import record
+from build_provenance import record, source_digest
 
 
 def synthetic_universal():
@@ -43,6 +43,26 @@ def synthetic_pe():
     struct.pack_into("<H", result, 68, 0x8664)
     struct.pack_into("<H", result, 88, 0x20B)
     return bytes(result)
+
+
+class SourceDigestTests(unittest.TestCase):
+    def test_ordinal_path_ordering_is_platform_independent(self):
+        # Sorting Path objects directly is case-insensitive on Windows and
+        # case-sensitive on POSIX, so the same checkout produced different
+        # source_sha256 manifests per platform. The digest must hash files in
+        # ordinal path order regardless of the host filesystem semantics.
+        scratch = tempfile.TemporaryDirectory(prefix=".digest-test-")
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name).resolve()
+        (root / "cli").mkdir()
+        (root / "template.json").write_text("{}\n")
+        (root / "package.json").write_text("{}\n")
+        (root / "cli" / "Z.txt").write_bytes(b"upper\n")
+        (root / "cli" / "a.txt").write_bytes(b"lower\n")
+        digest = hashlib.sha256()
+        for name in ["template.json", "package.json", "cli/Z.txt", "cli/a.txt"]:
+            digest.update(name.encode("utf-8") + b"\0" + (root / name).read_bytes() + b"\0")
+        self.assertEqual(source_digest(root), digest.hexdigest())
 
 
 class DeliveryTests(unittest.TestCase):
