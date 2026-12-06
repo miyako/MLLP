@@ -39,7 +39,7 @@ import (
 	"github.com/miyako/mllp/internal/transport"
 )
 
-const version = "0.1.3"
+const version = "0.1.4"
 
 func nonce() string {
 	var b [16]byte
