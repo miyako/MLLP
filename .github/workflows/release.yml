@@ -145,45 +145,19 @@ jobs:
              host-4d/component/mllp/Resources/bin/Windows/mllp.exe
           lipo -info host-4d/component/mllp/Resources/bin/macOS/mllp
 
-      # Download tool4d for 4D component compilation
-      - name: Download tool4d
+      # Download the pinned tool4d compiler (URL and SHA256 from package.json;
+      # TOOL4D_URL/TOOL4D_SHA256 may override both, together only)
+      - name: Download pinned tool4d
         env:
           TOOL4D_URL:    ${{ vars.TOOL4D_URL }}
           TOOL4D_SHA256: ${{ vars.TOOL4D_SHA256 }}
         run: |
-          if [ -z "$TOOL4D_URL" ]; then
-            echo "TOOL4D_URL not set; skipping 4D compilation" >> $GITHUB_STEP_SUMMARY
-            echo "SKIP_COMPILE=1" >> $GITHUB_ENV
-            exit 0
-          fi
-          mkdir -p .tools
-          curl -fsSL "$TOOL4D_URL" -o .tools/tool4d.tar.gz
-          echo "$TOOL4D_SHA256  .tools/tool4d.tar.gz" | shasum -a 256 -c -
-          tar -xzf .tools/tool4d.tar.gz -C .tools
-          TOOL4D=$(find .tools -name "tool4d" -type f | head -1)
+          TOOL4D=$(python scripts/fetch_tool4d.py)
           echo "TOOL4D=$TOOL4D" >> $GITHUB_ENV
-          echo "SKIP_COMPILE=0" >> $GITHUB_ENV
 
       # Compile the 4D component with tool4d
       - name: Compile 4D component
         run: |
-          if [ "${SKIP_COMPILE}" = "1" ]; then
-            echo "Skipping 4D compilation (TOOL4D_URL not configured)" >> $GITHUB_STEP_SUMMARY
-            # Write a minimal compile-status.json so packaging succeeds in unsigned mode
-            mkdir -p build
-            python - <<'EOF'
-          import json, pathlib
-          status = {
-            "success": True,
-            "targets": ["x86_64_generic", "arm64_macOS_lib"],
-            "project": "host-4d/component/mllp/Project/mllp.4DProject",
-            "input_sha256": "skip",
-            "output_sha256": "skip",
-          }
-          pathlib.Path("build/compile-status.json").write_text(json.dumps(status, indent=2))
-          EOF
-            exit 0
-          fi
           "$TOOL4D" --project host-4d/component/mllp/Project/mllp.4DProject \
             --compile-all --output-path host-4d/component/mllp/Project/DerivedData
           # Record compile status
