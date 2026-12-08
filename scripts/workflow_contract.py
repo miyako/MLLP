@@ -15,7 +15,7 @@ SECRETS = {
 }
 COMMANDS = {
     "workflow_contract.py": "python scripts/workflow_contract.py",
-    "generate_icons.py": "python scripts/generate_icons.py --check",
+    "generate_icons.py": "python scripts/generate_icons.py",
     "unittest discover": "python -m unittest discover -s tests -v",
     "ci_config.py matrix": "python scripts/ci_config.py matrix",
     "test_cli.py": "python -m unittest discover -s tests -p test_cli.py -v",
