@@ -885,14 +885,16 @@ cross-build or optional skipped workflow as passed.
 
 ## 8. Icons, licensing and optional signing
 
-The logo artwork source is `assets/logo.png`: a real 1024x1024 8-bit RGBA PNG
-(ancillary chunks such as `sRGB`/`eXIf` are allowed). `assets/logo.svg` is
+The logo artwork source is `assets/logo.png`: a valid non-empty square PNG of
+any supported bit depth/color type (ancillary chunks such as `sRGB`/`eXIf` are
+allowed), with decoded image data bounded to 64 MiB. `assets/logo.svg` is
 derived from it — a 64x64 SVG with one `<image>` whose data URI is the
-byte-identical PNG: **PNG-in-SVG**, not the reverse. Never rename SVG to PNG.
-Update only `logo.png` and push: the **Icons** workflow (`icons.yml`) derives
-`logo.svg` and the component `Resources/` copies from it and commits them back,
-and `ci_config.py assemble` derives the same copies at build time, so an icon
-update never fails CI while the committed derived copies are momentarily stale.
+byte-identical PNG: **PNG-in-SVG**, not the reverse. `scripts/generate_icons.py`
+copies `logo.png`/`logo.svg` into `component/<name>/Resources/`; never hand-edit
+those generated copies or rename SVG to PNG. Update only `assets/logo.png` and
+push: the **Icons** workflow (`icons.yml`) derives and commits the generated
+files, while `python3 scripts/generate_icons.py --check` (run by CI) verifies
+byte equality. `ci_config.py assemble` derives the same copies at build time.
 `package_component.py` refuses to package a component without both icons:
 4D's Dependency manager and the 4D Corner list display `Resources/logo.svg`
 (preferred) or `logo.png`. The checks validate the format, not the artwork, so
