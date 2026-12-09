@@ -12,12 +12,11 @@ concurrency:
 
 jobs:
   # ── 1. Preflight ──────────────────────────────────────────────────────────
-  # Validates main ancestry, version > all existing tags, no duplicate tag.
   preflight:
     runs-on: ubuntu-24.04
     outputs:
-      source_sha:  ${{ steps.preflight.outputs.source_sha }}
-      release_tag: ${{ steps.preflight.outputs.release_tag }}
+      source_sha:    ${{ steps.preflight.outputs.source_sha }}
+      release_tag:   ${{ steps.preflight.outputs.release_tag }}
       apple_signing: ${{ steps.signing_policy.outputs.apple_signing }}
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +47,6 @@ jobs:
         run: python scripts/sign_release.py policy --root .
 
   # ── 2. Native builds ──────────────────────────────────────────────────────
-  # Each runner builds its native target, runs unit tests and CLI contract.
   native:
     needs: preflight
     strategy:
@@ -87,15 +85,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # ── 3. Assemble universal binary + package + sign + compile + publish ─────
+  # ── 3. Assemble · compile · sign · publish ────────────────────────────────
   compile-sign-publish:
     needs: [preflight, native]
     runs-on: macos-15
     permissions:
       contents: write
     env:
-      RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
-      RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
+      RELEASE_TAG:   ${{ needs.preflight.outputs.release_tag }}
+      RELEASE_SHA:   ${{ needs.preflight.outputs.source_sha }}
       APPLE_SIGNING: ${{ needs.preflight.outputs.apple_signing }}
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +109,6 @@ jobs:
         with:
           python-version: '3.12'
 
-      # Download all three native builds
       - uses: actions/download-artifact@v4
         with:
           name: cli-macos-arm64
@@ -127,89 +124,50 @@ jobs:
           name: cli-windows-x64
           path: build/windows-x64
 
-      # Assemble universal macOS binary and place into component resources
-      - name: Assemble universal binary
+      - name: Assemble universal macOS binary
         run: |
           mkdir -p host-4d/component/mllp/Resources/bin/macOS
           mkdir -p host-4d/component/mllp/Resources/bin/Windows
-          lipo -create -output host-4d/component/mllp/Resources/bin/macOS/mllp \
+          chmod +x build/macos-arm64/mllp build/macos-x64/mllp build/windows-x64/mllp.exe
+          lipo -create \
             build/macos-arm64/mllp \
-            build/macos-x64/mllp
+            build/macos-x64/mllp \
+            -output host-4d/component/mllp/Resources/bin/macOS/mllp
           chmod 755 host-4d/component/mllp/Resources/bin/macOS/mllp
           cp build/windows-x64/mllp.exe \
              host-4d/component/mllp/Resources/bin/Windows/mllp.exe
           lipo -info host-4d/component/mllp/Resources/bin/macOS/mllp
 
-      # Download tool4d for 4D component compilation
       - name: Download tool4d
-        env:
-          TOOL4D_URL:    ${{ vars.TOOL4D_URL }}
-          TOOL4D_SHA256: ${{ vars.TOOL4D_SHA256 }}
-        run: |
-          if [ -z "$TOOL4D_URL" ]; then
-            echo "TOOL4D_URL not set; skipping 4D compilation" >> $GITHUB_STEP_SUMMARY
-            echo "SKIP_COMPILE=1" >> $GITHUB_ENV
-            exit 0
-          fi
-          mkdir -p .tools
-          curl -fsSL "$TOOL4D_URL" -o .tools/tool4d.tar.gz
-          echo "$TOOL4D_SHA256  .tools/tool4d.tar.gz" | shasum -a 256 -c -
-          tar -xzf .tools/tool4d.tar.gz -C .tools
-          TOOL4D=$(find .tools -name "tool4d" -type f | head -1)
-          echo "TOOL4D=$TOOL4D" >> $GITHUB_ENV
-          echo "SKIP_COMPILE=0" >> $GITHUB_ENV
+        run: python scripts/tool4d.py --root .
 
-      # Compile the 4D component with tool4d
       - name: Compile 4D component
         run: |
-          if [ "${SKIP_COMPILE}" = "1" ]; then
-            echo "Skipping 4D compilation (TOOL4D_URL not configured)" >> $GITHUB_STEP_SUMMARY
-            # Write a minimal compile-status.json so packaging succeeds in unsigned mode
-            mkdir -p build
-            python - <<'EOF'
-          import json, pathlib
-          status = {
-            "success": True,
-            "targets": ["x86_64_generic", "arm64_macOS_lib"],
-            "project": "host-4d/component/mllp/Project/mllp.4DProject",
-            "input_sha256": "skip",
-            "output_sha256": "skip",
-          }
-          pathlib.Path("build/compile-status.json").write_text(json.dumps(status, indent=2))
-          EOF
-            exit 0
-          fi
+          TOOL4D=.tools/tool4d.app/Contents/MacOS/tool4d
           "$TOOL4D" --project host-4d/component/mllp/Project/mllp.4DProject \
-            --compile-all --output-path host-4d/component/mllp/Project/DerivedData
-          # Record compile status
+            --compile-all \
+            --output-path host-4d/component/mllp/Project/DerivedData
           python - <<'EOF'
-          import json, hashlib, pathlib, sys
-          root = pathlib.Path(".")
-          comp = root / "host-4d/component/mllp"
-          compiled = comp / "Project/DerivedData/CompiledCode"
-          if not compiled.is_dir():
-            print("CompiledCode directory not found", file=sys.stderr)
-            sys.exit(1)
-          def sha256(p):
-            return hashlib.sha256(p.read_bytes()).hexdigest()
-          input_hash = sha256(comp / "Project/mllp.4DProject")
-          output_hash = sha256(compiled / "classes.json") if (compiled/"classes.json").exists() else "unknown"
-          status = {
-            "success": True,
-            "targets": ["x86_64_generic", "arm64_macOS_lib"],
-            "project": "host-4d/component/mllp/Project/mllp.4DProject",
-            "input_sha256": input_hash,
-            "output_sha256": output_hash,
-          }
-          pathlib.Path("build/compile-status.json").write_text(json.dumps(status, indent=2))
+          import hashlib, json, pathlib, sys
+          comp    = pathlib.Path("host-4d/component/mllp")
+          derived = comp / "Project/DerivedData/CompiledCode"
+          if not derived.is_dir():
+              sys.exit("CompiledCode directory not produced by tool4d")
+          sha256 = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          pathlib.Path("build").mkdir(exist_ok=True)
+          pathlib.Path("build/compile-status.json").write_text(json.dumps({
+              "success": True,
+              "targets": ["x86_64_generic", "arm64_macOS_lib"],
+              "project": "host-4d/component/mllp/Project/mllp.4DProject",
+              "input_sha256":  sha256(comp  / "Project/mllp.4DProject"),
+              "output_sha256": sha256(derived / "classes.json"),
+          }, indent=2) + "\n")
           print("compile-status.json written")
           EOF
 
-      # Package the unsigned MLLP.zip
       - name: Package unsigned MLLP.zip
         run: python scripts/package_component.py --tag "$RELEASE_TAG"
 
-      # Sign and notarize (only when Apple credentials are available)
       - name: Sign and notarize
         if: needs.preflight.outputs.apple_signing == 'true'
         env:
@@ -220,45 +178,33 @@ jobs:
           NOTARYTOOL_TEAM_ID:                       ${{ secrets.NOTARYTOOL_TEAM_ID }}
           NOTARYTOOL_PASSWORD:                      ${{ secrets.NOTARYTOOL_PASSWORD }}
           CODESIGN_APPLE_ID:                        ${{ secrets.CODESIGN_APPLE_ID }}
-        run: >-
-          python scripts/sign_release.py sign --root .
-          --require-apple-signing
+        run: python scripts/sign_release.py sign --root . --require-apple-signing
 
-      # Create the git tag and GitHub Release
-      - name: Publish GitHub Release
+      - name: Create tag and publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="$RELEASE_TAG"
-          SHA="$RELEASE_SHA"
+          git tag "$RELEASE_TAG" "$RELEASE_SHA"
+          git push origin "$RELEASE_TAG"
 
-          # Create the tag at the exact release commit
-          git tag "$TAG" "$SHA"
-          git push origin "$TAG"
-
-          # Collect release assets
           ASSETS=(dist/MLLP.zip)
           if [ "$APPLE_SIGNING" = "true" ]; then
             ASSETS+=(dist/MLLP.dmg dist/MLLP-signing.json)
-          fi
-
-          SIGN_NOTE=""
-          if [ "$APPLE_SIGNING" = "true" ]; then
-            SIGN_NOTE="macOS CLI is Developer ID signed; DMG is notarized and stapled. MLLP.zip was repacked from the mounted notarized DMG."
+            SIGN_NOTE="macOS CLI is Developer ID signed and notarized. MLLP.zip was repacked from the mounted, stapled DMG."
           else
-            SIGN_NOTE="Unsigned release; no Apple credentials were used."
+            SIGN_NOTE="Unsigned release."
           fi
 
-          gh release create "$TAG" "${ASSETS[@]}" \
+          gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "$TAG" \
+            --title "$RELEASE_TAG" \
             --notes "$(printf '%s\n\n%s\n\n%s' \
-              "MLLP component release $TAG." \
+              "MLLP component $RELEASE_TAG." \
               "$SIGN_NOTE" \
-              "Install via 4D Dependency Manager: add miyako/MLLP at tag $TAG. The ZIP contains mllp.4dbase/ with the compiled component and bundled CLI binaries for macOS (universal) and Windows (x64).")"
+              "Install via 4D Dependency Manager: miyako/MLLP tag $RELEASE_TAG. MLLP.zip contains mllp.4dbase/ with the compiled component and bundled CLI for macOS (universal) and Windows (x64).")"
 
-      - name: Upload dist artifacts
+      - name: Retain dist artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:

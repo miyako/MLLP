@@ -3,5 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "MLLP client and server for 4D — HL7 v2 over TCP/TLS with NDJSON host protocol",
-  "license": "MIT"
+  "license": "MIT",
+  "tool": {
+    "platform": "macos",
+    "branch": "21.x",
+    "version": "21.1",
+    "build": "100562",
+    "arch": "arm",
+    "sha256": "98c5ebfd20135ee0f2874344bd055aae39f5d84a542f14d385292bbaa5451cd4"
+  }
 }
