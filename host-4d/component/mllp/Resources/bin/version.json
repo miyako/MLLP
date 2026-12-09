@@ -1,0 +1,6 @@
+{
+  "cliVersion": "0.1.0",
+  "protocolVersion": 1,
+  "platforms": ["macOS-universal", "Windows-x64"],
+  "builtAt": "2026-12-06T13:20:01Z"
+}
