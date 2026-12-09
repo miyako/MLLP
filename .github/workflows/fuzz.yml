@@ -22,14 +22,14 @@ jobs:
 
       - name: Fuzz MLLP decoder
         run: |
-          go test ./internal/framing/ \
+          cd cli && go test ./internal/framing/ \
             -run='^$' \
             -fuzz=FuzzDecoder \
             -fuzztime=120s
 
       - name: Fuzz encode/decode round-trip
         run: |
-          go test ./internal/framing/ \
+          cd cli && go test ./internal/framing/ \
             -run='^$' \
             -fuzz=FuzzEncodeDecode \
             -fuzztime=120s

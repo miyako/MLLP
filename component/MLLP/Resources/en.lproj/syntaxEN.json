@@ -1,0 +1,456 @@
+{
+	"_method_": {},
+	"MLLPServer": {
+		"version()": {
+			"Syntax": "**.version**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"terminate()": {
+			"Syntax": "**.terminate**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"stop()": {
+			"Syntax": "**.stop**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"ack()": {
+			"Syntax": "**.ack**( *id* : Text; *ackCode* : Text; *errorCode* : Text; *errorText* : Text )",
+			"Params": [
+				[
+					"id",
+					"Text",
+					"->"
+				],
+				[
+					"ackCode",
+					"Text",
+					"->"
+				],
+				[
+					"errorCode",
+					"Text",
+					"->"
+				],
+				[
+					"errorText",
+					"Text",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"listen()": {
+			"Syntax": "**.listen**( *options* : Object; *event* : Object )->state : Object",
+			"Params": [
+				[
+					"options",
+					"Object",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				],
+				[
+					"state",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"state": {
+			"Syntax": "state : Object"
+		}
+	},
+	"cs.MLLP": {
+		"_CLI": {
+			"new()": {
+				"Syntax": "**.new**()",
+				"Params": [],
+				"Summary": ""
+			}
+		},
+		"_MLLPAgent": {
+			"new()": {
+				"Syntax": "**.new**( *mode* : Text; *options* : Object; *state* : Object; *event* : Object )",
+				"Params": [
+					[
+						"mode",
+						"Text",
+						"->"
+					],
+					[
+						"options",
+						"Object",
+						"->"
+					],
+					[
+						"state",
+						"Object",
+						"->"
+					],
+					[
+						"event",
+						"Object",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		}
+	},
+	"_CLI": {
+		"quote()": {
+			"Syntax": "**.quote**( *argument* : Text )->quoted : Text",
+			"Params": [
+				[
+					"argument",
+					"Text",
+					"->"
+				],
+				[
+					"quoted",
+					"Text",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"execute()": {
+			"Syntax": "**.execute**( *arguments* : Collection )->result : Object",
+			"Params": [
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"resolve()": {
+			"Syntax": "**.resolve**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"get compiled()": {
+			"Syntax": "**.get compiled**()->compiled : Boolean",
+			"Params": [
+				[
+					"compiled",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		}
+	},
+	"MLLPClient": {
+		"terminate()": {
+			"Syntax": "**.terminate**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"stop()": {
+			"Syntax": "**.stop**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"send()": {
+			"Syntax": "**.send**( *id* : Text; *raw* : Text )",
+			"Params": [
+				[
+					"id",
+					"Text",
+					"->"
+				],
+				[
+					"raw",
+					"Text",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"connect()": {
+			"Syntax": "**.connect**( *options* : Object; *event* : Object )->state : Object",
+			"Params": [
+				[
+					"options",
+					"Object",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				],
+				[
+					"state",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"state": {
+			"Syntax": "state : Object"
+		}
+	},
+	"_MLLPAgent": {
+		"get hideWindow()": {
+			"Syntax": "**.get hideWindow**()->v : Boolean",
+			"Params": [
+				[
+					"v",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"onTerminate()": {
+			"Syntax": "**.onTerminate**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"tick()": {
+			"Syntax": "**.tick**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"ping()": {
+			"Syntax": "**.ping**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"ack()": {
+			"Syntax": "**.ack**( *id* : Text; *ackCode* : Text; *errorCode* : Text; *errorText* : Text )",
+			"Params": [
+				[
+					"id",
+					"Text",
+					"->"
+				],
+				[
+					"ackCode",
+					"Text",
+					"->"
+				],
+				[
+					"errorCode",
+					"Text",
+					"->"
+				],
+				[
+					"errorText",
+					"Text",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"get encoding()": {
+			"Syntax": "**.get encoding**()->v : Text",
+			"Params": [
+				[
+					"v",
+					"Text",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"launch()": {
+			"Syntax": "**.launch**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"onDataError()": {
+			"Syntax": "**.onDataError**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"send()": {
+			"Syntax": "**.send**( *id* : Text; *raw* : Text )",
+			"Params": [
+				[
+					"id",
+					"Text",
+					"->"
+				],
+				[
+					"raw",
+					"Text",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"onError()": {
+			"Syntax": "**.onError**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"onData()": {
+			"Syntax": "**.onData**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"get dataType()": {
+			"Syntax": "**.get dataType**()->v : Text",
+			"Params": [
+				[
+					"v",
+					"Text",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"restartPolicy": {
+			"Syntax": "restartPolicy : Object"
+		},
+		"restartTimes": {
+			"Syntax": "restartTimes : Collection"
+		},
+		"hungAt": {
+			"Syntax": "hungAt : Real"
+		},
+		"restartAt": {
+			"Syntax": "restartAt : Real"
+		},
+		"restartPending": {
+			"Syntax": "restartPending : Boolean"
+		},
+		"options": {
+			"Syntax": "options : Object"
+		},
+		"lastFrameAt": {
+			"Syntax": "lastFrameAt : Real"
+		},
+		"hung": {
+			"Syntax": "hung : Boolean"
+		},
+		"ready": {
+			"Syntax": "ready : Boolean"
+		},
+		"sequence": {
+			"Syntax": "sequence : Real"
+		},
+		"closing": {
+			"Syntax": "closing : Boolean"
+		},
+		"callbackWorker": {
+			"Syntax": "callbackWorker : Text"
+		},
+		"run": {
+			"Syntax": "run : Integer"
+		},
+		"diagnostic": {
+			"Syntax": "diagnostic : Text"
+		},
+		"finalized": {
+			"Syntax": "finalized : Boolean"
+		},
+		"buffer": {
+			"Syntax": "buffer : Text"
+		},
+		"epoch": {
+			"Syntax": "epoch : Text"
+		},
+		"baseEpoch": {
+			"Syntax": "baseEpoch : Text"
+		},
+		"mode": {
+			"Syntax": "mode : Text"
+		},
+		"event": {
+			"Syntax": "event : Object"
+		},
+		"state": {
+			"Syntax": "state : Object"
+		},
+		"worker": {
+			"Syntax": "worker : 4D.SystemWorker"
+		}
+	},
+	"MLLP": {}
+}
