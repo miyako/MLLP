@@ -1,0 +1,11 @@
+name: ARM probe 3
+on:
+  push:
+    paths:
+      - ".github/workflows/arm-probe3.yml"
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 2
+    steps:
+      - run: echo "arm64 runner alive: $(uname -m)"
