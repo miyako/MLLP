@@ -59,9 +59,67 @@ jobs:
       source_sha: ${{ needs.preflight.outputs.source_sha }}
       release_call: true
 
+  # ── 2b. Resolve the raw unsigned Windows executable ──────────────────────
+  # Matrix job outputs are not reliable, so the exact artifact uploaded by the
+  # CI native matrix (windows-unsigned-<run_id>-<run_attempt>) is resolved
+  # through the Actions API and bound to this release run.
+  windows-artifact:
+    needs: [preflight, native]
+    runs-on: ubuntu-24.04
+    outputs:
+      id: ${{ steps.resolve.outputs.id }}
+      digest: ${{ steps.resolve.outputs.digest }}
+    steps:
+      - name: Resolve the unsigned Windows artifact of this run
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          NAME="windows-unsigned-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${NAME}&per_page=100" > artifact-list.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          data = json.load(open("artifact-list.json"))
+          expected = "windows-unsigned-{0}-{1}".format(
+              os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"])
+          matches = [a for a in data.get("artifacts", [])
+                     if a.get("name") == expected and not a.get("expired")]
+          if len(matches) != 1:
+              raise SystemExit("expected exactly one {0} artifact, found {1}".format(
+                  expected, len(matches)))
+          artifact = matches[0]
+          run = artifact.get("workflow_run") or {}
+          if (str(run.get("id")) != os.environ["GITHUB_RUN_ID"]
+                  or run.get("head_sha") != os.environ["SOURCE_SHA"]):
+              raise SystemExit("unsigned artifact does not belong to this release run")
+          digest = artifact.get("digest") or ""
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+              raise SystemExit("unsigned artifact digest is missing or malformed")
+          print("id={0}".format(artifact["id"]))
+          print("digest={0}".format(digest))
+          PY
+
+  # ── 2c. Windows Authenticode signing through the central service ─────────
+  # The central reusable workflow allowlists this repository, workflow ref and
+  # event, downloads the digest-bound unsigned artifact, signs the approved PE
+  # files with the fixed publisher certificate profile via Azure Trusted
+  # Signing, and returns a signed artifact with verifiable evidence.json.
+  sign-windows:
+    needs: [preflight, windows-artifact]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    with:
+      unsigned-artifact-id: ${{ needs.windows-artifact.outputs.id }}
+      unsigned-artifact-digest: ${{ needs.windows-artifact.outputs.digest }}
+
   # ── 3. Assemble + compile + package + sign + publish ─────────────────────
   compile-sign-publish:
-    needs: [preflight, native]
+    needs: [preflight, native, windows-artifact, sign-windows]
     runs-on: macos-15
     permissions:
       contents: write
@@ -69,6 +127,10 @@ jobs:
       RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
       RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
       APPLE_SIGNING: ${{ needs.preflight.outputs.apple_signing }}
+      UNSIGNED_ARTIFACT_ID: ${{ needs.windows-artifact.outputs.id }}
+      UNSIGNED_ARTIFACT_DIGEST: ${{ needs.windows-artifact.outputs.digest }}
+      SIGNED_ARTIFACT_ID: ${{ needs.sign-windows.outputs.signed-artifact-id }}
+      SIGNED_ARTIFACT_DIGEST: ${{ needs.sign-windows.outputs.signed-artifact-digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,7 +155,33 @@ jobs:
           name: cli-windows-x64
           path: build/windows-x64
 
-      # Universal macOS binary, x64 Windows binary and icons into the
+      # Signed Windows executable plus central evidence, returned by the
+      # reusable signing workflow for exactly this run and attempt.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign-windows.outputs.signed-artifact-id }}
+          path: artifacts/windows-signed
+          merge-multiple: true
+
+      # Fails closed unless the artifact layout, evidence identity, publisher
+      # subject, EKU and timestamp roots match this repository's approved
+      # release workflow and the central signing policy.
+      - name: Verify central Windows signing artifact and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/verify_signed_windows_artifact.py artifacts/windows-signed
+
+      # Replace the unsigned build output with the evidenced signed
+      # executable; the evidence file travels with it into the component
+      # resources and both distribution archives. build_provenance.verify
+      # accepts the signed binary only with evidence binding the original
+      # build-manifest SHA to the signed SHA.
+      - name: Stage verified signed Windows executable
+        run: |
+          cp artifacts/windows-signed/signed/mllp.exe build/windows-x64/mllp.exe
+          cp artifacts/windows-signed/evidence.json build/windows-x64/mllp.exe.signing-evidence.json
+
+      # Universal macOS binary, signed x64 Windows binary and icons into the
       # component resources; verifies every provenance manifest against the
       # release source.
       - name: Assemble component resources
@@ -111,6 +199,53 @@ jobs:
 
       - name: Package MLLP.zip
         run: python scripts/package_component.py --tag "$RELEASE_TAG"
+
+      - name: Verify the packaged component carries the signed Windows executable
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          evidence_path = Path("build/windows-x64/mllp.exe.signing-evidence.json")
+          evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+          signed_sha = evidence["files"][0]["signed_sha256"]
+          with ZipFile("dist/MLLP.zip") as archive:
+              names = set(archive.namelist())
+              binary_name = "MLLP.4dbase/Resources/bin/Windows/mllp.exe"
+              evidence_name = "MLLP.4dbase/Resources/bin/Windows/mllp.exe.signing-evidence.json"
+              if not {binary_name, evidence_name} <= names:
+                  raise SystemExit("component package is missing the signed Windows executable or its evidence")
+              binary = archive.read(binary_name)
+              if hashlib.sha256(binary).hexdigest() != signed_sha:
+                  raise SystemExit("component Windows binary is not the evidenced signed executable")
+              if archive.read(evidence_name) != evidence_path.read_bytes():
+                  raise SystemExit("component signing evidence does not match the central evidence")
+          print("Component package carries the evidenced signed Windows executable")
+          PY
+
+      - name: Create signed Windows distribution archive
+        run: |
+          mkdir -p dist/windows
+          cp build/windows-x64/mllp.exe dist/windows/mllp.exe
+          cp build/windows-x64/mllp.exe.signing-evidence.json dist/windows/mllp.exe.signing-evidence.json
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          exe = Path("dist/windows/mllp.exe")
+          evidence_path = Path("dist/windows/mllp.exe.signing-evidence.json")
+          evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+          digest = hashlib.sha256(exe.read_bytes()).hexdigest()
+          if evidence["files"][0]["signed_sha256"] != digest:
+              raise SystemExit("distribution binary is not the evidenced signed executable")
+          Path("dist/windows/mllp.exe.sha256").write_text(digest + "\n", encoding="ascii")
+          with ZipFile(Path("dist/MLLP-windows-x64.zip"), "w", ZIP_DEFLATED) as output:
+              for name in ("mllp.exe", "mllp.exe.sha256", "mllp.exe.signing-evidence.json"):
+                  output.write(Path("dist/windows") / name, arcname=name)
+          print("Created dist/MLLP-windows-x64.zip")
+          PY
 
       - name: Sign and notarize
         if: needs.preflight.outputs.apple_signing == 'true'
@@ -138,16 +273,16 @@ jobs:
           git push origin "$TAG"
 
           # Collect release assets
-          ASSETS=(dist/MLLP.zip)
+          ASSETS=(dist/MLLP.zip dist/MLLP-windows-x64.zip)
           if [ "$APPLE_SIGNING" = "true" ]; then
             ASSETS+=(dist/MLLP.dmg dist/MLLP-signing.json)
           fi
 
-          SIGN_NOTE=""
+          SIGN_NOTE="The Windows x64 CLI is Authenticode signed with a timestamp through the central 4D Windows signing service; dist/MLLP-windows-x64.zip carries the standalone executable with its SHA-256 and signing evidence."
           if [ "$APPLE_SIGNING" = "true" ]; then
-            SIGN_NOTE="macOS CLI is Developer ID signed; DMG is notarized and stapled. MLLP.zip was repacked from the mounted notarized DMG."
+            SIGN_NOTE="$SIGN_NOTE macOS CLI is Developer ID signed; DMG is notarized and stapled. MLLP.zip was repacked from the mounted notarized DMG."
           else
-            SIGN_NOTE="Unsigned release; no Apple credentials were used."
+            SIGN_NOTE="$SIGN_NOTE Unsigned macOS release; no Apple credentials were used."
           fi
 
           gh release create "$TAG" "${ASSETS[@]}" \

@@ -35,6 +35,20 @@ Six independent layers, each with one responsibility:
 
 Download a signed release binary (macOS universal or Windows x64) from the Releases page. No runtime installation required.
 
+### Release signing
+
+- **Windows x64**: the bundled `mllp.exe` and the standalone
+  `MLLP-windows-x64.zip` executable are Authenticode signed with an RFC 3161
+  timestamp through the central [miyako/4d-windows-signing](https://github.com/miyako/4d-windows-signing)
+  service (Azure Trusted Signing, publisher 株式会社フォーディー・ジャパン). Each release
+  carries `mllp.exe.signing-evidence.json` binding the original build SHA-256,
+  the signed SHA-256, the signer/timestamp roots and the exact central policy
+  revision. `scripts/verify_signed_windows_artifact.py` fails the release
+  closed unless that evidence matches this repository's approved release
+  workflow.
+- **macOS**: when a version is listed in `release-policy.json`, the CLI is
+  Developer ID signed and the DMG is notarized and stapled.
+
 To build from source:
 
 ```sh

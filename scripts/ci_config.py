@@ -115,6 +115,18 @@ def assemble(root=ROOT):
     mac.chmod(0o755)
     shutil.copyfile(inputs[2], windows)
     windows.chmod(0o755)
+    # The central Windows Authenticode signing service returns the signed
+    # executable with evidence.json; the release flow stages both beside the
+    # provenance manifest before assembly. Ship the evidence with the binary
+    # and never leave a stale evidence file from an earlier assembly.
+    evidence = inputs[2].with_name(inputs[2].name + ".signing-evidence.json")
+    destination_evidence = windows.with_name(windows.name + ".signing-evidence.json")
+    if evidence.is_symlink():
+        raise ValueError("signing evidence must not be a symlink")
+    if evidence.is_file():
+        shutil.copyfile(evidence, destination_evidence)
+    else:
+        destination_evidence.unlink(missing_ok=True)
     from generate_icons import generate as copy_icons
     copy_icons(root)  # logo.png/logo.svg from assets/ into the same Resources folder
     return destination

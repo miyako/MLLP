@@ -14,6 +14,11 @@ on:
         description: Release caller performs mandatory 4D acceptance separately
         type: boolean
         default: false
+    # The raw unsigned Windows executable artifact uploaded by the native job
+    # (name: windows-unsigned-<run_id>-<run_attempt>) is the input for the
+    # central Windows Authenticode signing service in the release flow. Matrix
+    # job outputs are not reliable, so the release workflow resolves the exact
+    # artifact id and digest through the Actions API instead.
 
 permissions:
   contents: read
@@ -92,6 +97,20 @@ jobs:
             !build/${{ matrix.target }}/cmake/**
           if-no-files-found: error
           retention-days: 7
+      # Raw unsigned Windows executable for the central Authenticode signing
+      # service (release flow only). The service requires exactly this artifact
+      # name and refuses archives containing any non-approved file, so this
+      # upload must contain only the executable itself.
+      - name: Upload raw unsigned Windows executable
+        id: unsigned
+        if: matrix.target == 'windows-x64' && inputs.release_call
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-x64/mllp.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   assembly:
     needs: [configuration, native]

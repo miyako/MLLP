@@ -958,7 +958,18 @@ binds all final asset hashes, refusing changes during host testing. Stable
 outputs are `dist/<repository>.zip`, `.dmg`, `-signing.json` and
 `.acceptance.json`; the latter contains distinct source/compiler/unsigned-host/
 signing/final-host evidence. Signing timestamps and notarization are not
-bit-for-bit reproducibility promises. Windows Authenticode is not implemented.
+bit-for-bit reproducibility promises. Windows Authenticode for this repository
+is implemented separately from the template helper: the Release workflow
+uploads the raw unsigned `mllp.exe` as `windows-unsigned-<run_id>-<run_attempt>`,
+resolves its artifact id/digest through the Actions API, calls the central
+[miyako/4d-windows-signing](https://github.com/miyako/4d-windows-signing)
+reusable workflow (pinned by full commit SHA, `id-token: write`), verifies
+`scripts/verify_signed_windows_artifact.py` evidence (publisher subject, profile
+EKU, timestamp roots, exact artifact/run binding), stages the signed executable
+with `mllp.exe.signing-evidence.json`, and `build_provenance.verify` accepts the
+signed substitution only with that evidence. The repository must be explicitly
+allowlisted in the central service's `policy/signing-policy.json` before a
+release can sign; enrollment is a user-owned central policy change.
 Never claim a template fixture was Apple-signed using another destination's
 credentials or that a successful CLI/notary check proves native Intel/Windows
 4D loading or Dependency manager installation.
