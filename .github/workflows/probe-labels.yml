@@ -1,0 +1,21 @@
+name: Label probe
+on:
+  push:
+    paths:
+      - ".github/workflows/probe-labels.yml"
+jobs:
+  latest:
+    runs-on: macos-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "macos-latest: $(uname -m)"
+  m26:
+    runs-on: macos-26
+    timeout-minutes: 2
+    steps:
+      - run: echo "macos-26: $(uname -m)"
+  m26arm:
+    runs-on: macos-26-arm64
+    timeout-minutes: 2
+    steps:
+      - run: echo "macos-26-arm64: $(uname -m)"
