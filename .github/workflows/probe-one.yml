@@ -1,0 +1,11 @@
+name: Probe macos15
+on:
+  push:
+    paths:
+      - ".github/workflows/probe-one.yml"
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 2
+    steps:
+      - run: echo "macos-15 alive: $(uname -m)"
