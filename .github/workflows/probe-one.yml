@@ -1,11 +1,11 @@
-name: Probe macos-latest
+name: Probe intel
 on:
   push:
     paths:
       - ".github/workflows/probe-one.yml"
 jobs:
   probe:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 2
     steps:
-      - run: echo "macos-latest: $(uname -m)"
+      - run: echo "intel alive: $(uname -m)"
