@@ -166,7 +166,7 @@ class DeliveryTests(unittest.TestCase):
             entries = ci_config.matrix(ci_config.load_config(self.root))["include"]
             self.assertEqual([entry["target"] for entry in entries], list(ci_config.TARGETS))
             self.assertEqual([entry["runner"] for entry in entries],
-                             ["macos-15-intel", "macos-15", "windows-2022"])
+                             ["macos-15-intel", "macos-26", "windows-2022"])
             self.assertEqual({entry["language"] for entry in entries}, {language})
 
     def test_assembly_verifies_each_architecture_after_the_file(self):

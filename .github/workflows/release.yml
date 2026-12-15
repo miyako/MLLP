@@ -120,7 +120,7 @@ jobs:
   # ── 3. Assemble + compile + package + sign + publish ─────────────────────
   compile-sign-publish:
     needs: [preflight, native, windows-artifact, sign-windows]
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: write
     env:
