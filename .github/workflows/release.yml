@@ -212,8 +212,8 @@ jobs:
           signed_sha = evidence["files"][0]["signed_sha256"]
           with ZipFile("dist/MLLP.zip") as archive:
               names = set(archive.namelist())
-              binary_name = "MLLP.4dbase/Resources/bin/Windows/mllp.exe"
-              evidence_name = "MLLP.4dbase/Resources/bin/Windows/mllp.exe.signing-evidence.json"
+              binary_name = "MLLP.4dbase/Contents/Resources/bin/Windows/mllp.exe"
+              evidence_name = "MLLP.4dbase/Contents/Resources/bin/Windows/mllp.exe.signing-evidence.json"
               if not {binary_name, evidence_name} <= names:
                   raise SystemExit("component package is missing the signed Windows executable or its evidence")
               binary = archive.read(binary_name)
