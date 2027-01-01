@@ -12,6 +12,28 @@ import os
 import time
 
 
+def _stage_tool4d_runtime(package, repository):
+    """Create the legacy tool4d 20.8 view in a disposable host copy."""
+    contents = package / "Contents"
+    if contents.is_symlink():
+        raise ValueError("host runtime view cannot traverse a Contents symlink")
+    if not contents.is_dir():
+        return
+    archive = contents / (repository + ".4DZ")
+    if not archive.is_file() or archive.is_symlink():
+        raise ValueError("compiled host test is missing its archived .4DZ")
+    for name in ("Resources", "Libraries"):
+        source = contents / name
+        if not source.is_dir() or source.is_symlink():
+            raise ValueError("compiled host test is missing " + name)
+    destinations = [package / archive.name, package / "Resources", package / "Libraries"]
+    if any(path.exists() or path.is_symlink() for path in destinations):
+        raise ValueError("host runtime view already contains legacy payload")
+    shutil.copy2(archive, destinations[0])
+    for name, destination in zip(("Resources", "Libraries"), destinations[1:]):
+        shutil.copytree(contents / name, destination)
+
+
 def test_4d(root, tool4d, component=None):
     root = Path(root).resolve()
     config = json.loads((root / "template.json").read_text(encoding="utf-8"))
@@ -34,6 +56,8 @@ def test_4d(root, tool4d, component=None):
         (host / "environment4d.json").unlink()
         package = host / "Components" / (config["repository"] + ".4dbase")
         shutil.copytree(source, package, ignore=shutil.ignore_patterns("userPreferences.*", "Data", "Logs"))
+        if component is not None:
+            _stage_tool4d_runtime(package, config["repository"])
         probe = Path(temporary) / ("argument probe.exe" if os.name == "nt" else "argument probe")
         env = dict(os.environ, CGO_ENABLED="0", GOTOOLCHAIN="local")
         env.pop("GOOS", None)

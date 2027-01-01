@@ -2,10 +2,10 @@
 """Bump and push MLLP's version surfaces from a selected-branch dispatch.
 
 MLLP keeps the tag-driven release flow, so unlike the canonical
-bump_release.apply() this touches only the three files that carry the
-version (template.json, package.json, cli/main.go): the test contracts
-read template.json at run time and tests/cli-contract.json uses a
-$VERSION placeholder, so no other surface can go stale.
+bump_release.apply() this touches only its literal version surfaces:
+template.json, package.json, cli/main.go, and the root Info.plist when present.
+The test contracts read template.json at run time and tests/cli-contract.json
+uses a $VERSION placeholder, so no other surface can go stale.
 """
 import argparse
 import json
@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import plistlib
 
 from ci_config import ROOT
 
@@ -86,6 +87,17 @@ def apply(root, version):
                 "package.json": json.dumps(dict(manifest, version=version), indent=2,
                                            ensure_ascii=False) + "\n",
                 "cli/main.go": pattern.sub('const version = "' + version + '"', source_text)}
+    info_path = root / "Info.plist"
+    if info_path.exists():
+        before_info = info_path.read_text(encoding="utf-8")
+        info = plistlib.loads(before_info.encode("utf-8"))
+        if (info.get("CFBundleShortVersionString") != old
+                or info.get("CFBundleVersion") != old):
+            raise ValueError("inconsistent version literal in Info.plist")
+        info["CFBundleShortVersionString"] = version
+        info["CFBundleVersion"] = version
+        surfaces["Info.plist"] = plistlib.dumps(
+            info, fmt=plistlib.FMT_XML, sort_keys=False).decode("utf-8")
     changed = []
     for relative, after in surfaces.items():
         before = (root / relative).read_text(encoding="utf-8")
@@ -108,8 +120,8 @@ def main():
         source = read_json(root, "template.json")["version"]
         tags = git("tag", "--list").splitlines()
         version = next_version(source, tags, args.mode)
-        apply(root, version)
-        for relative in ("template.json", "package.json", "cli/main.go"):
+        changed = apply(root, version)
+        for relative in changed:
             git("add", relative)
         git("-c", "user.name=github-actions[bot]", "-c",
             "user.email=41898282+github-actions[bot]@users.noreply.github.com",
